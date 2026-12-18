@@ -6,7 +6,7 @@ import {
   TabTriggerSlotProps,
   TabListProps,
 } from 'expo-router/ui'
-import { useMemo } from 'react'
+import { useMemo, forwardRef } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 
 import { Text } from '@/components/ui'
@@ -19,10 +19,10 @@ export default function AppTabs() {
       <TabSlot style={{ height: '100%' }} />
       <TabList asChild>
         <CustomTabList>
-          <TabTrigger name="index" href="/" asChild>
+          <TabTrigger name="index" href="/">
             <TabButton>Home</TabButton>
           </TabTrigger>
-          <TabTrigger name="settings" href="/settings" asChild>
+          <TabTrigger name="settings" href="/settings">
             <TabButton>Settings</TabButton>
           </TabTrigger>
         </CustomTabList>
@@ -31,20 +31,22 @@ export default function AppTabs() {
   )
 }
 
-function TabButton({ children, isFocused, ...props }: TabTriggerSlotProps) {
-  const colors = useColors()
-  const styles = useMemo(() => createStyles(colors), [colors])
+const TabButton = forwardRef<unknown, TabTriggerSlotProps>(
+  ({ children, isFocused, ...props }, ref) => {
+    const colors = useColors()
+    const styles = useMemo(() => createStyles(colors), [colors])
 
-  return (
-    <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
-      <View style={[styles.tabButtonView, isFocused && styles.tabButtonViewFocused]}>
-        <Text variant="label" color={isFocused ? 'primary' : 'secondary'}>
-          {children}
-        </Text>
-      </View>
-    </Pressable>
-  )
-}
+    return (
+      <Pressable ref={ref as any} {...props} style={({ pressed }) => pressed && styles.pressed}>
+        <View style={[styles.tabButtonView, isFocused && styles.tabButtonViewFocused]}>
+          <Text variant="label" color={isFocused ? 'primary' : 'secondary'}>
+            {children}
+          </Text>
+        </View>
+      </Pressable>
+    )
+  }
+)
 
 function CustomTabList(props: TabListProps) {
   const colors = useColors()

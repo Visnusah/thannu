@@ -13,6 +13,7 @@ import {
 } from 'firebase/auth'
 import * as firebaseAuthModule from '@firebase/auth'
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import Constants from 'expo-constants'
 import { Platform } from 'react-native'
 
 import { setFirebaseTokenProvider } from '@/services/supabase'
@@ -33,14 +34,25 @@ export type FirebaseConfig = {
   measurementId?: string
 }
 
+// EAS builds inject the env vars via app.config.ts -> extra.firebase.
+// Local dev can still fall back to process.env (Metro inlines EXPO_PUBLIC_*).
+const extraFirebase = (
+  Constants.expoConfig?.extra as
+    | { firebase?: Partial<Record<keyof FirebaseConfig, string | undefined>> }
+    | undefined
+)?.firebase
+
+const pick = (key: keyof FirebaseConfig, envValue: string | undefined): string =>
+  (extraFirebase?.[key] ?? envValue)?.trim() ?? ''
+
 const firebaseConfig: FirebaseConfig = {
-  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY?.trim() ?? '',
-  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN?.trim() ?? '',
-  projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID?.trim() ?? '',
-  storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET?.trim() ?? '',
-  messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID?.trim() ?? '',
-  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID?.trim() ?? '',
-  measurementId: process.env.EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID?.trim() || undefined,
+  apiKey: pick('apiKey', process.env.EXPO_PUBLIC_FIREBASE_API_KEY),
+  authDomain: pick('authDomain', process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN),
+  projectId: pick('projectId', process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID),
+  storageBucket: pick('storageBucket', process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET),
+  messagingSenderId: pick('messagingSenderId', process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID),
+  appId: pick('appId', process.env.EXPO_PUBLIC_FIREBASE_APP_ID),
+  measurementId: pick('measurementId', process.env.EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID) || undefined,
 }
 
 const requiredConfigKeys: (keyof FirebaseConfig)[] = [

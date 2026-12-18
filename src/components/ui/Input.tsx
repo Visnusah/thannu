@@ -1,4 +1,4 @@
-import { useMemo, useState, type Ref } from 'react'
+import { useMemo, useState, forwardRef } from 'react'
 import {
   Pressable,
   StyleSheet,
@@ -15,7 +15,6 @@ import { useColors, useResponsive } from '@/hooks'
 import { spacing, fontSize, fontWeight, borderRadius, minTouchTarget, type Colors } from '@/lib'
 
 type InputProps = TextInputProps & {
-  ref?: Ref<TextInput>
   label?: string
   error?: string
   hint?: string
@@ -85,18 +84,21 @@ const createStyles = (colors: Colors, isSmall: boolean) =>
  * Enforces a 44px minimum height for the input row (design.md §3.3).
  * Font sizes and padding scale down slightly on xs/sm screens.
  */
-export function Input({
-  ref,
-  label,
-  error,
-  hint,
-  containerStyle,
-  leftIcon,
-  rightIcon,
-  onRightIconPress,
-  secureTextEntry,
-  ...props
-}: InputProps) {
+export const Input = forwardRef<unknown, InputProps>(
+  (
+    {
+      label,
+      error,
+      hint,
+      containerStyle,
+      leftIcon,
+      rightIcon,
+      onRightIconPress,
+      secureTextEntry,
+      ...props
+  },
+  ref
+) => {
   const colors = useColors()
   const { isSmall } = useResponsive()
   const styles = useMemo(() => createStyles(colors, isSmall), [colors, isSmall])
@@ -144,7 +146,7 @@ export function Input({
           />
         )}
         <TextInput
-          ref={ref}
+          ref={ref as any}
           style={styles.input}
           placeholderTextColor={colors.tertiary}
           secureTextEntry={isPassword && !isSecureVisible}
@@ -194,4 +196,4 @@ export function Input({
       )}
     </View>
   )
-}
+})
