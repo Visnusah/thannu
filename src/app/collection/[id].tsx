@@ -1,547 +1,271 @@
 import { Ionicons } from '@expo/vector-icons'
-import { useRouter, useLocalSearchParams } from 'expo-router'
-import { useMemo, useState } from 'react'
-import {
-  Alert,
-  Image,
-  Pressable,
-  Share,
-  StyleSheet,
-  View,
-} from 'react-native'
-import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useState } from 'react'
+import { Pressable, Share, StyleSheet, View } from 'react-native'
 
-import { AddLinkModal, CollectionActionsModal, CreateCollectionModal, Screen } from '@/components'
-import { ScreenErrorBoundary } from '@/components/error'
-import { Text } from '@/components/ui'
-import { useColors, useResponsive, type ScreenSize, useSupabaseSync } from '@/hooks'
-import { fetchLinkMetadata } from '@/services/metadata'
 import {
+  ActionSheet,
+  AddLinkModal,
+  CollectionTile,
+  CreateCollectionModal,
+  LinkCard,
+  Screen,
+  ScreenHeader,
+  type SheetAction,
+} from '@/components'
+import { ScreenErrorBoundary } from '@/components/error'
+import { IconButton, Text } from '@/components/ui'
+import { useColors, useResponsive, useSaveLink, useLibraryActions } from '@/hooks'
+import {
+  confirm,
   gridGap,
-  minTouchTarget,
+  MaxContentWidth,
+  notify,
   screenPaddingH,
   spacing,
   strokeWidth,
   thannuColors,
   thannuRadius,
-  type Colors,
 } from '@/lib'
-import { isValidLinkUrl, useCollectionsStore, useLinksStore } from '@/stores'
+import { orderLinks } from '@/lib/collections'
+import { parseLinkInput } from '@/lib/incomingShare'
+import {
+  useCollectionsStore,
+  useLinksStore,
+  type CollectionInput,
+  type LinkRecord,
+} from '@/stores'
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
-
-const createStyles = (colors: Colors, isSmall: boolean, width: number, size: ScreenSize) => {
-  const colWidth = (width - screenPaddingH[size] * 2 - gridGap) / 2
-
-  return StyleSheet.create({
-    // Header
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: spacing.xl,
-    },
-    headerIcons: {
-      flexDirection: 'row',
-      gap: spacing.sm,
-    },
-    iconBtn: {
-      width: minTouchTarget,
-      height: minTouchTarget,
-      borderRadius: thannuRadius.sm,
-      borderWidth: strokeWidth.card,
-      borderColor: colors.text,
-      backgroundColor: colors.surface,
-      alignItems: 'center',
-      justifyContent: 'center',
-      shadowColor: colors.text,
-      shadowOffset: { width: 2, height: 2 },
-      shadowOpacity: 1,
-      shadowRadius: 0,
-      elevation: 3,
-    },
-    headerTitleContainer: {
-      alignItems: 'center',
-      flex: 1,
-      paddingHorizontal: spacing.sm,
-    },
-    headerTitle: {
-      fontSize: 16,
-      fontWeight: '800',
-      color: colors.text,
-    },
-    headerSubtitle: {
-      fontSize: 11,
-      color: colors.secondary,
-      marginTop: 2,
-    },
-    selectionToolbar: {
-      borderWidth: strokeWidth.card,
-      borderRadius: thannuRadius.sm,
-      padding: spacing.sm,
-      marginBottom: spacing.md,
-      gap: 2,
-    },
-    subCollectionsRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.sm,
-      marginBottom: spacing.lg,
-    },
-    subCollectionChip: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
-      borderWidth: strokeWidth.chip,
-      borderRadius: thannuRadius.pill,
-      paddingHorizontal: spacing.sm,
-      paddingVertical: 7,
-    },
-
-    // Section title
-    sectionTitle: {
-      fontSize: 13,
-      fontWeight: '800',
-      letterSpacing: 0.5,
-      color: colors.text,
-      marginBottom: spacing.md,
-      textTransform: 'uppercase',
-    },
-
-    // Grid
-    grid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: gridGap,
-      paddingBottom: 48,
-    },
-
-    // Card
-    card: {
-      width: colWidth,
-      borderRadius: thannuRadius.md,
-      borderWidth: strokeWidth.card,
-      borderColor: colors.text,
-      backgroundColor: colors.surface,
-      overflow: 'hidden',
-      shadowColor: colors.text,
-      shadowOffset: { width: 3, height: 3 },
-      shadowOpacity: 1,
-      shadowRadius: 0,
-      elevation: 4,
-    },
-    cardImageArea: {
-      height: 100,
-      width: '100%',
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderBottomWidth: strokeWidth.card,
-      borderBottomColor: colors.text,
-      overflow: 'hidden',
-    },
-    cardImage: { ...StyleSheet.absoluteFill },
-    selectionBadge: {
-      position: 'absolute',
-      top: 8,
-      right: 8,
-      zIndex: 2,
-      width: 28,
-      height: 28,
-      borderWidth: 2,
-      borderRadius: 14,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    pinBadge: {
-      position: 'absolute',
-      top: 8,
-      right: 8,
-      zIndex: 2,
-      width: 28,
-      height: 28,
-      borderWidth: 2,
-      borderRadius: 8,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    playBtn: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: 'rgba(0,0,0,0.5)',
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingLeft: 3, // visual center for play icon
-    },
-    cardBody: {
-      padding: spacing.sm,
-      gap: spacing.sm,
-      backgroundColor: colors.surface,
-    },
-    cardTitle: {
-      fontSize: 12,
-      fontWeight: '700',
-      color: colors.text,
-      lineHeight: 16,
-    },
-    cardFooter: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-    },
-    favicon: {
-      width: 16,
-      height: 16,
-      borderRadius: 4,
-      backgroundColor: '#E1306C', // Insta pinkish red for mock
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    domain: {
-      fontSize: 11,
-      color: colors.secondary,
-    },
-  })
-}
-
-// ─── Sub-components ───────────────────────────────────────────────────────────
-
-function IconButton({
-  icon,
-  onPress,
-  accessibilityLabel,
-  backgroundColor,
-}: {
-  icon: keyof typeof Ionicons.glyphMap
-  onPress?: () => void
-  accessibilityLabel: string
-  backgroundColor?: string
-}) {
-  const colors = useColors()
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
-        btn: {
-          width: minTouchTarget,
-          height: minTouchTarget,
-          borderRadius: thannuRadius.sm,
-          borderWidth: strokeWidth.card,
-          borderColor: colors.text,
-          backgroundColor: backgroundColor || colors.surface,
-          alignItems: 'center',
-          justifyContent: 'center',
-          shadowColor: colors.text,
-          shadowOffset: { width: 2, height: 2 },
-          shadowOpacity: 1,
-          shadowRadius: 0,
-          elevation: 3,
-        },
-      }),
-    [colors, backgroundColor]
-  )
-
-  const scale = useSharedValue(1)
-  const anim = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }))
-
-  return (
-    <Animated.View style={anim}>
-      <Pressable
-        style={styles.btn}
-        onPressIn={() => scale.set(withTiming(0.93, { duration: 90 }))}
-        onPressOut={() => scale.set(withTiming(1, { duration: 130 }))}
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
-      >
-        <Ionicons name={icon} size={22} color={colors.text} />
-      </Pressable>
-    </Animated.View>
-  )
-}
-
-function SaveCard({
-  item,
-  styles,
-  index,
-  selectionMode,
-  selected,
-  onToggle,
-}: {
-  item: import('@/stores').LinkRecord
-  styles: ReturnType<typeof createStyles>
-  index: number
-  selectionMode: boolean
-  selected: boolean
-  onToggle: () => void
-}) {
-  const router = useRouter()
-  const scale = useSharedValue(1)
-  const anim = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }))
-
-  return (
-    <Animated.View
-      entering={FadeInDown.delay(100 + index * 50).duration(400)}
-    >
-      <Animated.View style={anim}>
-        <Pressable
-          style={styles.card}
-          onPressIn={() => scale.set(withTiming(0.97, { duration: 90 }))}
-          onPressOut={() => scale.set(withTiming(1, { duration: 130 }))}
-          onPress={() => selectionMode ? onToggle() : router.push(`/save/${item.id}` as any)}
-        >
-          {selectionMode && (
-            <View
-              style={[styles.selectionBadge, { backgroundColor: selected ? thannuColors.mint : '#fff', borderColor: '#121212' }]}
-            >
-              <Ionicons name={selected ? 'checkmark' : 'ellipse-outline'} size={16} color="#121212" />
-            </View>
-          )}
-          {item.isPinned && !selectionMode && (
-            <View
-              style={[styles.pinBadge, { backgroundColor: thannuColors.sun, borderColor: '#121212' }]}
-            >
-              <Ionicons name="pin" size={14} color="#121212" />
-            </View>
-          )}
-          <View style={[styles.cardImageArea, { backgroundColor: item.domain === 'instagram.com' ? '#E1306C' : thannuColors.slate }]}>
-            {item.imageUrl && <Image source={{ uri: item.imageUrl }} style={styles.cardImage} resizeMode="cover" />}
-            {!item.imageUrl && <Ionicons name="link-outline" size={28} color="#fff" />}
-          </View>
-
-          {/* Info Area */}
-          <View style={styles.cardBody}>
-            <Text style={styles.cardTitle} numberOfLines={2}>
-              {item.title}
-            </Text>
-            <View style={styles.cardFooter}>
-              <View style={[styles.favicon, { backgroundColor: thannuColors.slate }]}>
-                <Ionicons name="link-outline" size={10} color="#fff" />
-              </View>
-              <Text style={styles.domain}>{item.domain}</Text>
-            </View>
-          </View>
-        </Pressable>
-      </Animated.View>
-    </Animated.View>
-  )
-}
-
-// ─── Main Screen ──────────────────────────────────────────────────────────────
+type OpenSheet = 'actions' | 'addLink' | 'edit' | 'newSub' | null
 
 function CollectionScreenContent() {
   const router = useRouter()
   const { id } = useLocalSearchParams<{ id: string }>()
-  const { collections, addCollection } = useCollectionsStore()
-  const links = useLinksStore((state) => state.links)
-  const addLink = useLinksStore((state) => state.addLink)
-  const updateLink = useLinksStore((state) => state.updateLink)
-  
-  const { isSmall, width, size } = useResponsive()
   const colors = useColors()
-  const styles = useMemo(() => createStyles(colors, isSmall, width, size), [colors, isSmall, width, size])
+  const { width, size } = useResponsive()
+  const collections = useCollectionsStore((state) => state.collections)
+  const addCollection = useCollectionsStore((state) => state.addCollection)
+  const updateCollection = useCollectionsStore((state) => state.updateCollection)
+  const allLinks = useLinksStore((state) => state.links)
+  const { deleteCollection, pushCollection } = useLibraryActions()
+  const saveLink = useSaveLink()
 
-  const collection = collections.find((c) => c.id === id)
-  const title = collection ? collection.name : id || 'Collection'
-  const collectionLinks = links.filter((link) => link.collectionId === id)
+  const [sheet, setSheet] = useState<OpenSheet>(null)
+  // null = not selecting
+  const [selectedIds, setSelectedIds] = useState<string[] | null>(null)
+
+  const collection = collections.find((item) => item.id === id)
+  const title = collection?.name ?? 'Collection'
+  const links = orderLinks(allLinks.filter((link) => link.collectionId === id))
+  const pinned = links.filter((link) => link.isPinned)
+  const saves = links.filter((link) => !link.isPinned)
   const subCollections = collections.filter((item) => item.parentId === id)
 
-  const [isSelecting, setIsSelecting] = useState(false)
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [isAddLinkVisible, setIsAddLinkVisible] = useState(false)
-  const [isSubCollectionVisible, setIsSubCollectionVisible] = useState(false)
-  const [isActionsVisible, setIsActionsVisible] = useState(false)
+  const contentWidth = Math.min(width, MaxContentWidth) - screenPaddingH[size] * 2
+  const columns = Math.max(2, Math.floor(contentWidth / 220))
+  const cardWidth = Math.floor((contentWidth - gridGap * (columns - 1)) / columns)
 
-  const { deleteCollection, pushCollection, pushLink } = useSupabaseSync()
+  const openLink = (link: LinkRecord) =>
+    router.push({ pathname: '/save/[id]', params: { id: link.id, from: id } })
 
-  const toggleSelected = (linkId: string) => {
-    setSelectedIds((current) => current.includes(linkId)
-      ? current.filter((idValue) => idValue !== linkId)
-      : [...current, linkId])
-  }
-
-  const shareItems = (items: typeof collectionLinks, shareTitle: string) => {
+  const shareLinks = (items: LinkRecord[]) => {
     if (items.length === 0) {
-      Alert.alert('Nothing to share', 'Add at least one link to this collection first.')
+      notify('Nothing to share', 'Add a link to this collection first.')
       return
     }
-    const message = [shareTitle, ...items.map((item) => `${item.title}\n${item.url}`)].join('\n\n')
-    void Share.share({ title: shareTitle, message }).catch(() => {
-      Alert.alert('Sharing unavailable', 'This device could not open the native share sheet.')
-    })
-  }
-
-  const handleShareCollection = () => shareItems(collectionLinks, title)
-
-  const saveUrlToCollection = (rawUrl: string) => {
-    const url = rawUrl.trim()
-    if (!isValidLinkUrl(url) || !collection) {
-      Alert.alert('Invalid link', 'Enter a complete http or https URL.')
-      return
-    }
-
-    const linkId = addLink({ url, collectionId: collection.id })
-    setIsAddLinkVisible(false)
-    const created = useLinksStore.getState().links.find((item) => item.id === linkId)
-    if (!created) return
-
-    void pushLink(created).catch((error) => console.warn('[CollectionDetail] Failed to sync link:', error))
-    void fetchLinkMetadata(url)
-      .then((metadata) => {
-        updateLink(linkId, {
-          title: metadata.title || created.title,
-          description: metadata.description || created.description,
-          imageUrl: metadata.imageUrl ?? created.imageUrl,
-          domain: metadata.domain || created.domain,
-        })
-        const enriched = useLinksStore.getState().links.find((item) => item.id === linkId)
-        if (enriched) return pushLink(enriched)
-      })
-      .catch((error) => console.warn('[CollectionDetail] Metadata enrichment failed:', error))
-  }
-
-  const handleOptions = () => setIsActionsVisible(true)
-
-  const confirmDeleteCollection = () => {
-    if (!collection) return
-    Alert.alert(
-      'Delete collection?',
-      `Are you sure you want to delete "${collection.name}"? Links will be kept in Unsorted.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: () => {
-          deleteCollection(collection.id).catch((error) => console.warn('[CollectionDetail] Delete failed:', error))
-          router.back()
-        } },
-      ]
+    const message = [title, ...items.map((item) => `${item.title}\n${item.url}`)].join('\n\n')
+    Share.share({ title, message }).catch(() =>
+      notify('Sharing unavailable', 'This device could not open the share menu.')
     )
   }
 
+  const addLink = (text: string) => {
+    const url = parseLinkInput(text)
+    if (!url) {
+      notify('Not a link', 'Paste an address like https://example.com.')
+      return
+    }
+    setSheet(null)
+    if (saveLink({ url, collectionId: id }).duplicate) {
+      notify('Already saved', `This link was in your library. It is now in ${title}.`)
+    }
+  }
+
+  const syncCollection = (collectionId: string) => {
+    const latest = useCollectionsStore.getState().collections.find((item) => item.id === collectionId)
+    if (!latest) return
+    pushCollection(latest).catch((error) => console.warn('[Collection] Sync failed:', error))
+  }
+
+  const removeCollection = async () => {
+    if (!collection) return
+    const confirmed = await confirm({
+      title: `Delete ${collection.name}?`,
+      message: 'Its links move to Unsorted.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    })
+    if (!confirmed) return
+    router.back()
+    deleteCollection(collection.id).catch((error) => console.warn('[Collection] Delete failed:', error))
+  }
+
+  const actions: SheetAction[] = [
+    { icon: 'add-circle-outline', label: 'Add link', onPress: () => setSheet('addLink') },
+    { icon: 'checkbox-outline', label: 'Select links', onPress: () => setSelectedIds([]) },
+    { icon: 'share-outline', label: 'Share collection', onPress: () => shareLinks(links) },
+  ]
+  if (collection && !collection.isSystem) {
+    actions.push(
+      { icon: 'folder-open-outline', label: 'New sub-collection', onPress: () => setSheet('newSub') },
+      { icon: 'pencil', label: 'Edit collection', onPress: () => setSheet('edit') },
+      { icon: 'trash-outline', label: 'Delete collection', destructive: true, onPress: () => void removeCollection() }
+    )
+  }
+
+  const renderGrid = (items: LinkRecord[]) => (
+    <View style={styles.grid}>
+      {items.map((link) => (
+        <LinkCard
+          key={link.id}
+          link={link}
+          style={{ width: cardWidth }}
+          selected={selectedIds?.includes(link.id)}
+          onLongPress={() => setSelectedIds((current) => current ?? [link.id])}
+          onPress={() => {
+            if (!selectedIds) return openLink(link)
+            setSelectedIds(
+              selectedIds.includes(link.id)
+                ? selectedIds.filter((item) => item !== link.id)
+                : [...selectedIds, link.id]
+            )
+          }}
+        />
+      ))}
+    </View>
+  )
+
   return (
     <Screen scroll>
-      {/* ── Header ── */}
-      <View style={styles.header}>
-        <IconButton 
-          icon="arrow-back" 
-          accessibilityLabel="Go back" 
-          onPress={() => router.back()} 
+      {selectedIds ? (
+        <ScreenHeader
+          title={`${selectedIds.length} selected`}
+          subtitle={title}
+          rightCount={2}
+          right={
+            <>
+              <IconButton
+                icon="share-outline"
+                color={thannuColors.sun}
+                accessibilityLabel="Share selected links"
+                onPress={() => shareLinks(links.filter((link) => selectedIds.includes(link.id)))}
+              />
+              <IconButton icon="close" accessibilityLabel="Stop selecting" onPress={() => setSelectedIds(null)} />
+            </>
+          }
         />
-        
-        <View style={styles.headerTitleContainer}>
-          <Text style={styles.headerTitle}>{title}</Text>
-          <Text style={styles.headerSubtitle}>{collectionLinks.length} items · {subCollections.length} subcollections</Text>
-        </View>
-
-        <View style={styles.headerIcons}>
-          {isSelecting ? (
-            <IconButton
-              icon="close"
-              accessibilityLabel="Stop selecting links"
-              onPress={() => { setIsSelecting(false); setSelectedIds([]) }}
-              backgroundColor={thannuColors.sun}
-            />
-          ) : (
-            <IconButton
-              icon="add"
-              accessibilityLabel="Add link"
-              onPress={() => setIsAddLinkVisible(true)}
-              backgroundColor={thannuColors.sun}
-            />
-          )}
-          {isSelecting && selectedIds.length > 0 && (
-            <IconButton
-              icon="share-outline"
-              accessibilityLabel="Share selected links"
-              onPress={() => shareItems(collectionLinks.filter((item) => selectedIds.includes(item.id)), `${title} selected links`)}
-            />
-          )}
-          <IconButton 
-            icon="ellipsis-horizontal" 
-            accessibilityLabel="More options" 
-            onPress={handleOptions}
-          />
-        </View>
-      </View>
-
-      {isSelecting && (
-        <View
-          style={[styles.selectionToolbar, { backgroundColor: thannuColors.violetSoft, borderColor: colors.text }]}
-        >
-          <Text style={{ color: colors.text, fontWeight: '800' }}>{selectedIds.length} selected</Text>
-          <Text style={{ color: colors.secondary }}>Tap cards to select links for sharing.</Text>
-        </View>
+      ) : (
+        <ScreenHeader
+          title={title}
+          subtitle={`${links.length} ${links.length === 1 ? 'save' : 'saves'} · ${subCollections.length} sub-${
+            subCollections.length === 1 ? 'collection' : 'collections'
+          }`}
+          rightCount={2}
+          right={
+            <>
+              <IconButton
+                icon="albums-outline"
+                color={thannuColors.sun}
+                accessibilityLabel="Swipe through links"
+                onPress={() =>
+                  links[0] ? openLink(links[0]) : notify('Nothing to swipe yet', 'Add a link to this collection first.')
+                }
+              />
+              <IconButton
+                icon="ellipsis-horizontal"
+                accessibilityLabel="Collection options"
+                onPress={() => setSheet('actions')}
+              />
+            </>
+          }
+        />
       )}
 
       {subCollections.length > 0 && (
-        <View style={styles.subCollectionsRow}>
-          {subCollections.map((subCollection) => (
+        <View style={styles.subCollections}>
+          {subCollections.map((item) => (
             <Pressable
-              key={subCollection.id}
-              onPress={() => router.push(`/collection/${subCollection.id}` as any)}
-              style={[styles.subCollectionChip, { backgroundColor: subCollection.color + '33', borderColor: colors.text }]}
+              key={item.id}
+              onPress={() => router.push({ pathname: '/collection/[id]', params: { id: item.id } })}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.subCollection,
+                { borderColor: colors.text, backgroundColor: pressed ? colors.border : colors.surface },
+              ]}
             >
-              <Ionicons name={subCollection.icon as any} size={16} color={colors.text} />
-              <Text style={{ color: colors.text, fontWeight: '800' }}>{subCollection.name}</Text>
+              <CollectionTile color={item.color} icon={item.icon} size={28} />
+              <Text style={styles.subCollectionName}>{item.name}</Text>
             </Pressable>
           ))}
         </View>
       )}
 
-      {/* ── Section Title ── */}
-      <Text style={styles.sectionTitle}>
-        SAVES ({collectionLinks.length})
-      </Text>
+      {pinned.length > 0 && (
+        <>
+          <Text style={styles.section} accessibilityRole="header">PINNED ({pinned.length})</Text>
+          {renderGrid(pinned)}
+        </>
+      )}
+      {(saves.length > 0 || links.length === 0) && (
+        <Text style={styles.section} accessibilityRole="header">SAVES ({saves.length})</Text>
+      )}
+      {renderGrid(saves)}
 
-      {/* ── Grid ── */}
-      <View style={styles.grid}>
-        {collectionLinks.map((item, index) => (
-          <SaveCard
-            key={item.id}
-            item={item}
-            styles={styles}
-            index={index}
-            selectionMode={isSelecting}
-            selected={selectedIds.includes(item.id)}
-            onToggle={() => toggleSelected(item.id)}
-          />
-        ))}
-        {collectionLinks.length === 0 && (
-          <View style={{ width: '100%', alignItems: 'center', paddingVertical: spacing.xl }}>
-            <Ionicons name="file-tray-outline" size={40} color={colors.secondary} />
-            <Text style={{ color: colors.secondary, marginTop: spacing.md }}>
-              Nothing here yet — add a link from the collection menu.
-            </Text>
-          </View>
-        )}
-      </View>
+      {links.length === 0 && (
+        <View style={styles.empty}>
+          <Text style={styles.emptyTitle}>No links here yet</Text>
+          <Pressable
+            onPress={() => setSheet('addLink')}
+            hitSlop={8}
+            style={styles.emptyAction}
+            accessibilityRole="button"
+          >
+            <Ionicons name="add-circle-outline" size={20} color={colors.text} />
+            <Text style={styles.emptyLink}>Add a link</Text>
+          </Pressable>
+        </View>
+      )}
 
-      <AddLinkModal
-        visible={isAddLinkVisible}
-        collectionName={title}
-        onClose={() => setIsAddLinkVisible(false)}
-        onAdd={saveUrlToCollection}
+      <ActionSheet
+        visible={sheet === 'actions'}
+        title={title}
+        actions={actions}
+        onClose={() => setSheet(null)}
       />
-      <CollectionActionsModal
-        visible={isActionsVisible}
+      <AddLinkModal
+        visible={sheet === 'addLink'}
         collectionName={title}
-        canDelete={Boolean(collection && !collection.isSystem)}
-        canCreateSubcollection={Boolean(collection && !collection.isSystem)}
-        onClose={() => setIsActionsVisible(false)}
-        onAddLink={() => setIsAddLinkVisible(true)}
-        onSelectLinks={() => { setIsSelecting(true); setSelectedIds([]) }}
-        onCreateSubcollection={() => setIsSubCollectionVisible(true)}
-        onShareCollection={handleShareCollection}
-        onDelete={confirmDeleteCollection}
+        onClose={() => setSheet(null)}
+        onAdd={addLink}
       />
       <CreateCollectionModal
-        visible={isSubCollectionVisible}
-        parentId={collection?.id}
-        title="Create sub-collection"
-        submitLabel="Create sub-collection"
-        onClose={() => setIsSubCollectionVisible(false)}
-        onCreate={(data) => {
-          const created = addCollection(data)
-          setIsSubCollectionVisible(false)
-          pushCollection(created).catch((error) => console.warn('[CollectionDetail] Failed to sync sub-collection:', error))
+        visible={sheet === 'newSub'}
+        parentId={id}
+        title="New sub-collection"
+        onClose={() => setSheet(null)}
+        onSubmit={(values: CollectionInput) => {
+          setSheet(null)
+          syncCollection(addCollection(values).id)
+        }}
+      />
+      <CreateCollectionModal
+        visible={sheet === 'edit'}
+        initial={collection}
+        onClose={() => setSheet(null)}
+        onSubmit={(values: CollectionInput) => {
+          setSheet(null)
+          updateCollection(id, values)
+          syncCollection(id)
         }}
       />
     </Screen>
@@ -555,3 +279,24 @@ export default function CollectionScreen() {
     </ScreenErrorBoundary>
   )
 }
+
+const styles = StyleSheet.create({
+  section: { fontSize: 14, lineHeight: 20, fontWeight: '600', marginBottom: 18 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: gridGap, rowGap: 16, marginBottom: 28 },
+  subCollections: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.lg },
+  subCollection: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingLeft: 7,
+    paddingRight: 12,
+    borderWidth: strokeWidth.chip,
+    borderRadius: thannuRadius.sm,
+  },
+  subCollectionName: { fontSize: 14, fontWeight: '600' },
+  empty: { alignItems: 'center', paddingVertical: spacing.xl, gap: spacing.sm },
+  emptyTitle: { fontSize: 18, fontWeight: '700' },
+  emptyAction: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  emptyLink: { fontWeight: '600', textDecorationLine: 'underline' },
+})

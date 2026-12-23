@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "thannu",
+    "name": "Thannu(थान्नु)",
     "slug": "thannu",
-    "version": "0.0.1",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/logo.png",
     "scheme": "thannu",
@@ -17,10 +17,8 @@
     "android": {
       "package": "com.visnusah.thannu",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/logo.png",
-        "backgroundImage": "./assets/images/logo.png",
-        "monochromeImage": "./assets/images/logo.png"
+        "backgroundColor": "#FEC854",
+        "foregroundImage": "./assets/images/adaptive-icon.png"
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
@@ -47,14 +45,12 @@
         "expo-splash-screen",
         {
           "image": "./assets/images/splash.png",
-          "imageWidth": 200,
-          "resizeMode": "cover",
-          "backgroundColor": "#ffffff",
-          "dark": {
-            "backgroundColor": "#000000"
-          }
+          "imageWidth": 240,
+          "resizeMode": "contain",
+          "backgroundColor": "#FEC854"
         }
       ],
+      "./plugins/withSharePopup",
       [
         "expo-sharing",
         {
@@ -105,7 +101,8 @@
       ],
       "expo-font",
       "expo-image",
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

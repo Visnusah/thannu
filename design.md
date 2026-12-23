@@ -45,16 +45,16 @@ Inspired by the *flow* of Tuckii's screenshots (share → organize → find), re
 // src/design/tokens.ts
 export const colors = {
   ink: '#121212',        // text, borders, shadows
-  paper: '#F7F6F2',      // app canvas
+  paper: '#F9F9F9',      // app canvas
   cream: '#FFF7E6',      // notes box, soft surfaces
   white: '#FFFFFF',      // cards
 
-  sun: '#FFC93C',        // PRIMARY action (yellow)
+  sun: '#FFD166',        // PRIMARY action (yellow)
   sunSoft: '#FFE29A',    // selected stat tile, hover
   blue: '#3B7BE8',
   orange: '#FF6B1A',
-  mint: '#19BE95',
-  mintSoft: '#E3F7EF',   // "new saves waiting" banner
+  mint: '#01D6A1',
+  mintSoft: '#E9FBF2',   // "new saves waiting" banner
   lime: '#A3E635',
   coral: '#FF5A5F',      // destructive + HIGH priority
   violet: '#7C4DFF',     // reminders / due  (Thannu signature)
@@ -86,6 +86,8 @@ export const priorityColor = {
 ```
 
 ### 3.2 Typography
+
+> **Implemented with Sora** (400/600/700) for every role, to match the reference screens. Sizes live in each screen's styles.
 
 | Role | Font | Weight | Size/Line | Tracking |
 |---|---|---|---|---|

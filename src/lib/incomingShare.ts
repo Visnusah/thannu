@@ -28,3 +28,15 @@ export function extractSharedUrls(payloads: ShareValue[]): string[] {
 
   return [...new Set(urls)]
 }
+
+/**
+ * Turn whatever the user pasted into a link: a URL, a caption that contains
+ * one, or a bare address such as "example.com/page".
+ */
+export function parseLinkInput(value: string): string | null {
+  const text = value.trim()
+  const found = extractHttpUrl(text)
+  if (found) return found
+  if (/^[\w-]+(\.[\w-]+)*\.[a-z]{2,}([/?#]\S*)?$/i.test(text)) return `https://${text}`
+  return null
+}

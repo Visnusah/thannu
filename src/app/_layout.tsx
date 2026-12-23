@@ -1,3 +1,4 @@
+import { Sora_400Regular, Sora_600SemiBold, Sora_700Bold, useFonts } from '@expo-google-fonts/sora'
 import {
   Stack,
   DarkTheme,
@@ -8,6 +9,7 @@ import {
   useSegments,
 } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
+import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import { Platform } from 'react-native'
 
@@ -15,70 +17,86 @@ import '@/global.css'
 
 import { ErrorBoundary } from '@/components/error'
 import { ShareReceiver } from '@/components/ShareReceiver'
-import { useAuth, useIsDark } from '@/hooks'
+import { useAuth, useCloudSync, useIsDark, useNewSavesReminder, useSharePopup } from '@/hooks'
+import { getColors } from '@/lib'
 import { useThemeHydration } from '@/stores'
 
 if (Platform.OS !== 'web') {
   SplashScreen.preventAutoHideAsync()
 }
 
+// Keep Home underneath when a link or notification opens another screen first.
+export const unstable_settings = { anchor: 'index' }
+
+/** Background work for a signed-in user. Renders nothing. */
+function AppServices({ userId, ready }: { userId: string | null; ready: boolean }) {
+  useNewSavesReminder(ready && userId !== null)
+  useSharePopup(userId, ready)
+  return userId && ready ? <ShareReceiver /> : null
+}
+
 export default function RootLayout() {
   const isDark = useIsDark()
-  const hydrated = useThemeHydration()
+  const themeReady = useThemeHydration()
+  const [fontsLoaded, fontError] = useFonts({ Sora_400Regular, Sora_600SemiBold, Sora_700Bold })
   const { user, initializing: authInitializing } = useAuth()
+  const libraryReady = useCloudSync(user?.uid ?? null)
   const router = useRouter()
   const segments = useSegments()
   const navigationState = useRootNavigationState()
 
-  // The generated typed-route manifest can lag until Expo regenerates it after
-  // adding a route, so compare the segment as a runtime string here.
-  const firstSegment = String(segments[0] ?? '')
-  const isAuthRoute = firstSegment === 'login' || firstSegment === 'register'
-  const isShareRoute = firstSegment === 'share'
+  const isAuthRoute = segments[0] === 'login' || segments[0] === 'register'
+  const ready = themeReady && libraryReady && !authInitializing && (fontsLoaded || fontError !== null)
 
   useEffect(() => {
-    if (hydrated && !authInitializing) {
-      SplashScreen.hideAsync()
-    }
-  }, [hydrated, authInitializing])
+    if (ready) SplashScreen.hideAsync()
+  }, [ready])
 
   useEffect(() => {
     if (!navigationState?.key || authInitializing) return
 
-    if (!user && !isAuthRoute && !isShareRoute) {
-      router.replace('/login' as never)
+    if (!user && !isAuthRoute) {
+      router.replace('/login')
     } else if (user && isAuthRoute) {
-      router.replace('/(tabs)')
+      router.replace('/')
     }
-  }, [authInitializing, isAuthRoute, isShareRoute, navigationState?.key, router, user])
+  }, [authInitializing, isAuthRoute, navigationState?.key, router, user])
 
-  // Hold the splash screen until the persisted theme mode has loaded, so the
-  // first frame renders in the right theme. Web renders immediately — its
-  // static output has no splash screen to hide behind.
-  if ((!hydrated || authInitializing) && Platform.OS !== 'web') {
+  // Hold the splash screen until everything the first frame needs has loaded.
+  // Web renders immediately: its static output has no splash screen.
+  if (!ready && Platform.OS !== 'web') {
     return null
+  }
+
+  const colors = getColors(isDark)
+  const base = isDark ? DarkTheme : DefaultTheme
+  const navigationTheme = {
+    ...base,
+    colors: { ...base.colors, background: colors.background, text: colors.text },
   }
 
   return (
     <ErrorBoundary>
-      <ThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
+      <ThemeProvider value={navigationTheme}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
         <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="login" options={{ headerShown: false }} />
-          <Stack.Screen name="register" options={{ headerShown: false }} />
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="collection/[id]" options={{ headerShown: false }} />
-          <Stack.Screen name="save/[id]" options={{ headerShown: false }} />
-          <Stack.Screen name="share" options={{ headerShown: false }} />
+          <Stack.Screen name="index" />
+          {/* Swiping sideways moves between links here, so only the edge goes back. */}
+          <Stack.Screen name="save/[id]" options={{ fullScreenGestureEnabled: false }} />
           <Stack.Screen
             name="review"
+            options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }}
+          />
+          <Stack.Screen
+            name="share"
             options={{
-              headerShown: false,
-              presentation: 'fullScreenModal',
-              animation: 'slide_from_bottom',
+              presentation: 'transparentModal',
+              animation: 'none',
+              contentStyle: { backgroundColor: 'transparent' },
             }}
           />
         </Stack>
-        <ShareReceiver />
+        <AppServices userId={user?.uid ?? null} ready={ready} />
       </ThemeProvider>
     </ErrorBoundary>
   )

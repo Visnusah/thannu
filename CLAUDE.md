@@ -6,12 +6,12 @@ Project memory and technical specification for Thannu. Read this document first,
 
 ## 1. Project Overview & Mission
 
-**Thannu** is an iOS & Web application (built with Expo Go & React Native) that centralizes posts, links, and content saved from Instagram, TikTok, YouTube, X (Twitter), Reddit, Pinterest, and the open web — while actively nudging users to revisit them.
+**Thannu(थान्नु)** ("सामान वा कामलाई तह लगाउनु, मिलाएर राख्नु": to put things away in order) is an iOS & Web application (built with Expo Go & React Native) that centralizes posts, links, and content saved from Instagram, TikTok, YouTube, X (Twitter), Reddit, Pinterest, and the open web — while actively nudging users to revisit them.
 
 ### Core Differentiators
 1. **Priority-Driven Nudges:** Folder-level priority flags (`high`, `medium`, `low`) drive intelligent notification cadences.
 2. **Review Inbox ("Save Waiting"):** Unreviewed saves land in a clean inbox for quick sorting, tagging, or reviewing.
-3. **Cloud Synchronization:** Cloud persistence via **Supabase** for collections, links, tags, and notes, paired with **Firebase Authentication**.
+3. **Cloud Synchronization:** Cloud persistence in **MongoDB Atlas** for collections, links, tags, and notes, through the API server in `server/`, paired with **Firebase Authentication**.
 4. **Rich Export & Sharing:** Multi-format exports (**ZIP**, **CSV**, **JSON**) for single items, collections, or entire library backups.
 5. **Strict Security & Encryption Standard:** Complete transport protection (HTTPS/TLS), AES email encryption at rest, and secure password hashing.
 
@@ -21,14 +21,15 @@ Project memory and technical specification for Thannu. Read this document first,
 
 | Layer | Technology | Usage & Notes |
 |---|---|---|
-| **Framework** | Expo (SDK 57) + React Native + TypeScript | Native mobile & web cross-platform execution |
+| **Framework** | Expo (SDK 58) + React Native + TypeScript | Native mobile & web cross-platform execution |
 | **Routing** | Expo Router (File-based navigation) | Stack & Tab layout architecture |
 | **UI Design** | Vanilla CSS / StyleSheet + Reanimated 3 | Neo-brutalist sticker styling with responsive touch feedback |
 | **Authentication** | Firebase Auth (v10 JS SDK) | Email/Password, Google OAuth, and Demo Mode (`test@gmail.com` / `12345`) |
-| **Cloud Database** | Supabase (PostgreSQL + Realtime JS Client) | Production cloud persistence for links, collections, tags, and notes |
+| **Cloud Database** | MongoDB Atlas, behind `server/` (Node, Express, `mongodb`, `jose`) | Production cloud persistence for links, collections, tags, and notes. The app never connects to MongoDB itself |
 | **Local Backup State** | Zustand + AsyncStorage | Instant offline fallback & theme hydration |
-| **File Systems & Export**| `expo-file-system`, `expo-sharing`, `expo-clipboard` | CSV, ZIP, and JSON export/import handlers |
-| **Icons & Fonts** | `@expo/vector-icons`, Ionicons | High-contrast neo-brutalist glyph set |
+| **File Systems & Export**| `expo-file-system`, `expo-sharing`, `fflate` | CSV, ZIP, and JSON export/import handlers |
+| **In-app browser** | `expo-web-browser` | Opens saved links over the app; toggle in Settings |
+| **Icons & Fonts** | `@expo/vector-icons`, Sora (`@expo-google-fonts/sora`) | High-contrast neo-brutalist glyph set |
 
 ---
 
@@ -36,43 +37,45 @@ Project memory and technical specification for Thannu. Read this document first,
 
 ```
 thannu/
-├── app/                           # Expo Router Screens & Layouts
-│   ├── _layout.tsx                # Root Stack Navigator (Theme, Auth Gate, Security Audit)
-│   ├── (tabs)/                    # Main Navigation Tabs
-│   │   ├── _layout.tsx            # Tab Bar Component Wrapper
-│   │   ├── index.tsx              # Home Screen (Collections Grid, Quick Save, Banner)
-│   │   └── settings.tsx           # Full Settings & Data Management Screen
-│   ├── login.tsx                  # Minimalist Email & Google Login Screen
-│   ├── register.tsx               # User Registration & Verification Screen
-│   ├── collection/[id].tsx        # Collection Detail View & Save Item Grid
-│   ├── save/[id].tsx              # Link Detail View (Tags, Notes, Metadata, Actions)
-│   └── review.tsx                 # Save Waiting / Review Inbox Flow
 ├── src/
-│   ├── components/                # Modular UI Components
-│   │   ├── ui/                    # Text, Button, Input, Card Primitives
-│   │   ├── Screen.tsx             # Responsive Safe-area Screen Layout Wrapper
-│   │   ├── CreateCollectionModal.tsx # Collection Creation & Editing Sheet
-│   │   └── ActionClusterModal.tsx # Pop-out Action Cluster (Edit, Share, Delete)
-│   ├── services/                  # Business Logic & Backend Handlers
-│   │   ├── supabase.ts            # Supabase DB Client & Cloud Storage Service
-│   │   ├── firebase.ts            # Firebase Auth & Session Handler
-│   │   ├── security.ts            # AES Email Encryption & Password Hashing Core
-│   │   ├── exportImport.ts        # CSV, ZIP, JSON Exporter & File Builder
-│   │   └── metadata.ts            # Web / Social Media Metadata Extractor
-│   ├── stores/                    # Zustand State Management
-│   │   ├── collectionsStore.ts    # Collections State & Local Persistence
-│   │   ├── linksStore.ts          # Links, Tags & Notes State
-│   │   └── settingsStore.ts       # Haptics, Notifications & App Preferences
-│   ├── hooks/                     # Custom React Hooks
-│   │   ├── useResponsive.ts       # Screen Breakpoint & Layout Hooks
-│   │   ├── useColors.ts           # Dynamic Light/Dark Theme Color Tokens
-│   │   └── useAuth.ts             # Firebase Authentication & Session State
-│   └── lib/                       # Styling Tokens, Constants, Utilities
-│       ├── theme.ts               # Neo-brutalist Palette & Layout Constants
-│       └── encryption.ts          # AES-256 Crypto Utilities
-├── CLAUDE.md                      # Architecture Memory & Technical Roadmap
-└── design.md                      # Visual Design Specifications & Component Standards
+│   ├── app/                       # Expo Router screens. No tab bar: Home is the hub
+│   │   ├── _layout.tsx            # Stack, fonts, auth gate, cloud sync, background services
+│   │   ├── index.tsx              # Home: quick save, review banner, collections grid
+│   │   ├── collection/[id].tsx    # Pinned and other saves of one collection
+│   │   ├── save/[id].tsx          # Link detail as a pager (swipe between links)
+│   │   ├── review.tsx             # New saves, one at a time
+│   │   ├── search.tsx             # Search and tag filter
+│   │   ├── share.tsx              # thannu://share?url=… opens only the save popup
+│   │   ├── settings.tsx, feedback.tsx, info/[document].tsx
+│   │   └── login.tsx, register.tsx
+│   ├── components/                # SaveLinkSheet, LinkDetail, LinkCard, CollectionCard, …
+│   │   └── ui/                    # Sticker, IconButton, BottomSheet, Text, Input
+│   ├── hooks/
+│   │   ├── useCloudSync.ts        # Two-way sync. Mount once, in the root layout
+│   │   ├── useLibraryActions.ts   # Actions that edit the library (local first, then cloud)
+│   │   ├── useSaveLink.ts         # The one way to save a link
+│   │   └── useAppServices.ts      # Reminder scheduling and iOS share popup exchange
+│   ├── services/                  # backup(+Format), metadata, reminders, sharedInbox, api, firebase
+│   ├── stores/                    # Zustand + AsyncStorage
+│   └── lib/                       # Theme tokens, sources, files, dialogs, documents (legal text)
+├── targets/share-popup/           # Native iOS share popup (Swift)
+├── plugins/withSharePopup.js      # Installs that popup into the generated iOS project
+├── server/                        # API between the app and MongoDB Atlas
+│   ├── src/                       # index (start), app (routes), auth (token check), library (queries), validate
+│   └── test/
+├── SETUP.md                       # Where every Firebase and MongoDB value comes from and goes
+└── design.md
 ```
+
+### Things that are easy to break
+- **Share popup:** needs a development or production build. Expo Go cannot appear in the share menu. After changing it run `npx expo prebuild --clean` or a new EAS build. It and `src/services/sharedInbox.ts` share a JSON format; change both together.
+- **Unsynced data:** `synced: false` marks local changes the cloud has not seen. Always edit through the store actions so it is set.
+- **Local-only link fields:** `customImage`, `siteName` and `faviconUrl` are not sent to the server.
+- **Cloud access:** the server takes the user only from the verified Firebase token (`req.userId`). Every query in `server/src/library.js` must filter on it; nothing else separates users.
+- **Changing databases:** `libraryId` is made per user and database. When it changes the app marks everything unsynced and uploads it. Without that check an empty database looks like a library where everything was deleted, and the sync deletes the local copy.
+- **Secrets:** `MONGODB_URI` belongs in `server/.env` only. Everything named `EXPO_PUBLIC_` is readable in the app.
+- **Dialogs:** use `confirm()` / `notify()` from `@/lib`; `Alert` does nothing on web.
+- **Privacy text** in `src/lib/documents.ts` has to match what the app really does.
 
 ---
 
@@ -81,7 +84,7 @@ thannu/
 The application implements enterprise-grade security controls to ensure data protection in transit and at rest.
 
 ### 4.1 Transport Layer Security (HTTPS/TLS)
-- All client-to-backend communication (Supabase API, Firebase Auth, and Metadata API) is conducted strictly over **HTTPS (TLS 1.2 / TLS 1.3)**.
+- All client-to-backend communication (Thannu server, Firebase Auth, and Metadata API) is conducted strictly over **HTTPS (TLS 1.2 / TLS 1.3)**.
 - HTTP traffic is denied; HTTP request upgrade policies are enforced.
 
 ### 4.2 AES Email Storage Encryption
@@ -90,7 +93,7 @@ The application implements enterprise-grade security controls to ensure data pro
 
 ### 4.3 Password Hashing & Auth Integrity
 - Passwords are **never stored or transmitted in plain text**.
-- Password hashing is enforced using strong cryptographic salt algorithms (e.g., PBKDF2 / SHA-256 salted hashing via Firebase Auth and Supabase Auth).
+- Password hashing is enforced using strong cryptographic salt algorithms (e.g., PBKDF2 / SHA-256 salted hashing via Firebase Auth).
 - Valid email format validation (`^[^\s@]+@[^\s@]+\.[^\s@]+$`) is enforced prior to auth submission.
 
 ### 4.4 Demo Credentials & Testing Rules
@@ -106,32 +109,34 @@ To document and verify the security controls:
 
 ---
 
-## 5. Cloud Data Model (Supabase & Local Sync)
+## 5. Cloud Data Model (MongoDB Atlas & Local Sync)
 
-### 5.1 Collections Schema (`collections`)
-- `id` (UUID / text, primary key)
-- `user_id` (text, owner foreign key)
-- `name` (text, collection label)
-- `icon` (text, Ionicons key)
-- `color` (text, hex or color token)
-- `item_count` (integer, default 0)
-- `new_count` (integer, default 0)
+Field names are the same in MongoDB, the API and the local stores. Dates are `Date` in MongoDB and milliseconds in the API. `collections` and `links` have a unique index on `userId` + `id`, because ids are made on the phone.
+
+### 5.1 `collections`
+- `userId` (Firebase uid), `id`, `name`, `icon` (Ionicons key), `color`
 - `priority` (`high` | `medium` | `low` | `none`)
-- `created_at` (timestamp with time zone)
+- `parentId` (another collection, or null)
+- `createdAt`, `updatedAt`
 
-### 5.2 Links Schema (`links`)
-- `id` (UUID / text, primary key)
-- `user_id` (text, owner foreign key)
-- `collection_id` (text, foreign key to collections, nullable for Unsorted)
-- `url` (text, target link URL)
-- `title` (text, headline)
-- `description` (text, body excerpt)
-- `domain` (text, e.g. Instagram, YouTube)
-- `image_url` (text, thumbnail preview)
-- `tags` (jsonb / array of strings, e.g. `["dsa", "recipes"]`)
-- `notes` (text, user personal notes)
-- `reviewed_at` (timestamp, null if unreviewed/new)
-- `created_at` (timestamp with time zone)
+Counts are worked out from the links and not stored.
+
+### 5.2 `links`
+- `userId` (Firebase uid), `id`, `url`, `title`, `description`, `domain`, `imageUrl`
+- `collectionId` (null for Unsorted), `tags` (array of strings), `notes`
+- `reviewedAt` (null if unreviewed/new), `isPinned`
+- `createdAt`, `updatedAt`
+
+### 5.3 `users`
+- `_id` (Firebase uid), `libraryId`, `createdAt`. No email address is stored.
+
+### 5.4 API (all but `/health` need `Authorization: Bearer <Firebase ID token>`)
+| Request | Does |
+|---|---|
+| `GET /library` | Everything the user has, plus `libraryId` |
+| `PUT /library/collections`, `PUT /library/links` | Adds or replaces up to 200 items |
+| `DELETE /library/collections/:id` | Deletes it and those inside it; their links become unsorted |
+| `DELETE /library/links/:id`, `DELETE /library` | Deletes one link, or everything |
 
 ---
 
@@ -184,5 +189,5 @@ All buttons and triggers on `/settings` are fully wired:
 Each feature implementation must meet the following criteria:
 - **TypeScript:** Strict compilation with zero errors (`npm run typecheck`).
 - **Web & Native Compatibility:** Runs without layout breaking on iOS, Android, and Web (`npx expo export --platform web`).
-- **Persistence Verification:** Data operations reflect instantly in UI state and synchronize with Supabase/AsyncStorage.
+- **Persistence Verification:** Data operations reflect instantly in UI state and synchronize with the server/AsyncStorage.
 - **Security Validation:** Encryption and HTTPS requirements verified.

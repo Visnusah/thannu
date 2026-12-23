@@ -1,447 +1,294 @@
 import { Ionicons } from '@expo/vector-icons'
-import * as Linking from 'expo-linking'
+import * as Haptics from 'expo-haptics'
+import { Image } from 'expo-image'
 import { useRouter } from 'expo-router'
-import { useState } from 'react'
-import {
-  PanResponder,
-  Pressable,
-  StyleSheet,
-  View,
-} from 'react-native'
-import Animated, { FadeIn, SlideInRight, SlideOutLeft, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import { StatusBar } from 'expo-status-bar'
+import { useMemo, useState } from 'react'
+import { PanResponder, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import Animated, { FadeIn, SlideInLeft, SlideInRight } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { CollectionPickerModal, LinkImage, SourceIcon } from '@/components'
+import { ScreenErrorBoundary } from '@/components/error'
 import { Text } from '@/components/ui'
-import { useSupabaseSync } from '@/hooks'
-import { useCollectionsStore, useLinksStore } from '@/stores'
-import {
-  spacing,
-  strokeWidth,
-  thannuColors,
-  thannuRadius,
-} from '@/lib'
+import { useLibraryActions } from '@/hooks'
+import { spacing, strokeWidth, thannuColors, thannuRadius } from '@/lib'
+import { openLink } from '@/lib/openLink'
+import { getSource } from '@/lib/source'
+import { useCollectionsStore, useLinksStore, useSettingsStore } from '@/stores'
 
-// ─── Components ───────────────────────────────────────────────────────────────
+const mascot = require('../../assets/images/mascot.png')
 
-function PressableScale({ children, style, onPress, disabled, ...props }: any) {
-  const scale = useSharedValue(1)
-  const anim = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }))
+// This screen is always dark, whatever the app theme.
+const palette = { background: '#121212', text: '#FFFFFF', muted: '#A6A6A6', outline: '#4A4A4A' }
+
+function ReviewScreenContent() {
+  const router = useRouter()
+  const insets = useSafeAreaInsets()
+  const links = useLinksStore((state) => state.links)
+  const collections = useCollectionsStore((state) => state.collections)
+  const hapticsEnabled = useSettingsStore((state) => state.hapticsEnabled)
+  const { markLinkReviewed, moveLink } = useLibraryActions()
+
+  // The list is fixed when review starts. Reading "unreviewed" live would drop
+  // every link the moment it is reviewed, leaving nothing to go back to.
+  const [queue] = useState(() =>
+    useLinksStore.getState().links.filter((link) => link.reviewedAt === null).map((link) => link.id)
+  )
+  const [index, setIndex] = useState(0)
+  const [direction, setDirection] = useState<'forward' | 'back'>('forward')
+  const [moving, setMoving] = useState(false)
+
+  const items = queue.flatMap((id) => links.find((link) => link.id === id) ?? [])
+  const item = items[index]
+
+  const next = () => {
+    if (!item) return
+    if (hapticsEnabled) void Haptics.selectionAsync()
+    markLinkReviewed(item.id).catch((error) => console.warn('[Review] Sync failed:', error))
+    setDirection('forward')
+    setIndex(index + 1)
+  }
+  const previous = () => {
+    if (index === 0) return
+    if (hapticsEnabled) void Haptics.selectionAsync()
+    setDirection('back')
+    setIndex(index - 1)
+  }
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/'))
+
+  const swipe = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, gesture) =>
+          Math.abs(gesture.dx) > 15 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5,
+        onPanResponderRelease: (_, gesture) => {
+          if (gesture.dx < -50) next()
+          else if (gesture.dx > 50) previous()
+        },
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- next/previous only depend on these
+    [index, item?.id, hapticsEnabled]
+  )
+
+  const collection = collections.find((entry) => entry.id === item?.collectionId)
 
   return (
-    <Animated.View style={[anim, style]}>
-      <Pressable
-        {...props}
-        onPressIn={() => !disabled && scale.set(withTiming(0.95, { duration: 90 }))}
-        onPressOut={() => !disabled && scale.set(withTiming(1, { duration: 130 }))}
-        onPress={onPress}
-        disabled={disabled}
-      >
-        {children}
-      </Pressable>
-    </Animated.View>
+    <View style={[styles.root, { paddingTop: insets.top + spacing.sm, paddingBottom: insets.bottom + spacing.md }]}>
+      <StatusBar style="light" />
+      <View style={styles.header}>
+        <View style={styles.flex}>
+          {item && (
+            <>
+              <Text style={styles.headerLabel}>New saves</Text>
+              <Text style={styles.counter}>
+                {index + 1}
+                <Text style={styles.counterTotal}> of {items.length}</Text>
+              </Text>
+            </>
+          )}
+        </View>
+        <Pressable onPress={close} hitSlop={8} style={styles.close} accessibilityRole="button" accessibilityLabel="Close review">
+          <Ionicons name="close" size={24} color={palette.text} />
+        </Pressable>
+      </View>
+
+      {item ? (
+        <>
+          <View style={styles.track}>
+            <View style={[styles.progress, { width: `${((index + 1) / items.length) * 100}%` }]} />
+          </View>
+
+          <Animated.View
+            key={item.id}
+            entering={(direction === 'forward' ? SlideInRight : SlideInLeft).duration(220)}
+            style={styles.cardArea}
+            {...swipe.panHandlers}
+          >
+            <View style={styles.card}>
+              <View style={styles.source}>
+                <SourceIcon link={item} size={22} />
+                <Text style={styles.sourceName} numberOfLines={1}>{getSource(item).name}</Text>
+              </View>
+              <Pressable
+                style={styles.media}
+                onPress={() => void openLink(item.url)}
+                accessibilityRole="imagebutton"
+                accessibilityLabel={`Open ${item.title}`}
+              >
+                <LinkImage link={item} style={StyleSheet.absoluteFill} playSize={64} letterSize={96} />
+                <Pressable
+                  onPress={() => setMoving(true)}
+                  hitSlop={8}
+                  style={styles.collectionChip}
+                  accessibilityRole="button"
+                  accessibilityLabel={`In ${collection?.name ?? 'Unsorted'}. Move to another collection`}
+                >
+                  <View style={[styles.dot, { backgroundColor: collection?.color ?? thannuColors.grey }]} />
+                  <Text style={styles.collectionName} numberOfLines={1}>{collection?.name ?? 'Unsorted'}</Text>
+                  <Ionicons name="chevron-down" size={14} color={thannuColors.ink} />
+                </Pressable>
+              </Pressable>
+              <ScrollView style={styles.textArea} showsVerticalScrollIndicator={false}>
+                <Text style={styles.title} numberOfLines={3}>{item.title}</Text>
+                {item.description !== '' && (
+                  <Text style={styles.description} numberOfLines={3}>{item.description}</Text>
+                )}
+              </ScrollView>
+            </View>
+          </Animated.View>
+
+          <View style={styles.footer}>
+            <NavButton icon="arrow-back" label="Previous save" onPress={previous} disabled={index === 0} />
+            <Pressable
+              onPress={() => void openLink(item.url)}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.mainButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.mainButtonText}>Open link</Text>
+              <Ionicons name="open-outline" size={20} color={thannuColors.ink} />
+            </Pressable>
+            <NavButton icon="arrow-forward" label="Next save" onPress={next} />
+          </View>
+        </>
+      ) : (
+        <>
+          <Animated.View entering={FadeIn.duration(300)} style={styles.done}>
+            <Image source={mascot} style={styles.mascot} contentFit="contain" />
+            <Text style={styles.doneTitle}>You are all caught up</Text>
+            <Text style={styles.doneText}>
+              {items.length > 0
+                ? `${items.length} ${items.length === 1 ? 'save' : 'saves'} reviewed.`
+                : 'New links will show up here.'}
+            </Text>
+          </Animated.View>
+          <View style={styles.footer}>
+            {items.length > 0 && (
+              <NavButton icon="arrow-back" label="Previous save" onPress={previous} />
+            )}
+            <Pressable
+              onPress={close}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.mainButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.mainButtonText}>Done</Text>
+            </Pressable>
+          </View>
+        </>
+      )}
+
+      <CollectionPickerModal
+        visible={moving && Boolean(item)}
+        currentCollectionId={item?.collectionId ?? ''}
+        onClose={() => setMoving(false)}
+        onSelect={(target) => {
+          setMoving(false)
+          if (item) moveLink(item.id, target.id).catch((error) => console.warn('[Review] Move failed:', error))
+        }}
+      />
+    </View>
+  )
+}
+
+function NavButton({
+  icon,
+  label,
+  onPress,
+  disabled = false,
+}: {
+  icon: keyof typeof Ionicons.glyphMap
+  label: string
+  onPress: () => void
+  disabled?: boolean
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      style={({ pressed }) => [styles.navButton, pressed && styles.pressed, disabled && { opacity: 0.35 }]}
+    >
+      <Ionicons name={icon} size={24} color={palette.text} />
+    </Pressable>
   )
 }
 
 export default function ReviewScreen() {
-  const router = useRouter()
-  const insets = useSafeAreaInsets()
-  const links = useLinksStore((state) => state.links)
-  const markReviewed = useLinksStore((state) => state.markReviewed)
-  const collections = useCollectionsStore((state) => state.collections)
-  const unreviewedLinks = links.filter((link) => link.reviewedAt === null)
-  
-  // Force a very dark theme for the review screen to match screenshots
-  const bgColor = '#121212'
-  const textColor = '#FFFFFF'
-  const secondaryColor = '#888888'
-  const cardColor = '#FFFFFF'
-  
-  const [currentIndex, setCurrentIndex] = useState(0)
-  const isComplete = currentIndex >= unreviewedLinks.length
-  const { markLinkReviewed: syncMarkReviewed } = useSupabaseSync()
-
-  const handleNext = () => {
-    const item = unreviewedLinks[currentIndex]
-    if (item) {
-      markReviewed(item.id)
-      syncMarkReviewed(item.id).catch((err) => {
-        console.warn('[ReviewScreen] Failed to mark link reviewed:', err)
-      })
-    }
-  }
-
-  const handlePrev = () => {
-    if (currentIndex > 0) setCurrentIndex((prev) => prev - 1)
-  }
-
-  const cardPanResponder = PanResponder.create({
-    onMoveShouldSetPanResponder: (_, gestureState) =>
-      Math.abs(gestureState.dx) > 15 && Math.abs(gestureState.dy) < 30,
-    onPanResponderRelease: (_, gestureState) => {
-      if (gestureState.dx > 50 || gestureState.vx > 0.3) {
-        handleNext()
-      } else if (gestureState.dx < -50 || gestureState.vx < -0.3) {
-        handlePrev()
-      }
-    },
-  })
-
-  // Common header
-  const renderHeader = () => (
-    <View style={[styles.header, { paddingTop: Math.max(insets.top, spacing.md) }]}>
-      {!isComplete && (
-        <View style={styles.headerTitleWrap}>
-          <Text style={[styles.headerLabel, { color: secondaryColor }]}>NEW SAVES</Text>
-          <View style={styles.counterRow}>
-            <Text style={[styles.counterCurrent, { color: textColor }]}>
-              {String(currentIndex + 1).padStart(2, '0')}
-            </Text>
-            <Text style={[styles.counterTotal, { color: secondaryColor }]}>
-              /{String(unreviewedLinks.length).padStart(2, '0')}
-            </Text>
-          </View>
-        </View>
-      )}
-      
-      {isComplete && <View style={{ flex: 1 }} />}
-
-      <PressableScale
-        style={styles.closeBtn}
-        onPress={() => router.back()}
-        accessibilityLabel="Close"
-      >
-        <Ionicons name="close" size={20} color={textColor} />
-      </PressableScale>
-    </View>
-  )
-
-  const renderReviewState = () => {
-    const item = unreviewedLinks[currentIndex]
-    if (!item) return null
-    const collectionName = collections.find((collection) => collection.id === item.collectionId)?.name || 'Unsorted'
-
-    return (
-      <Animated.View
-        key={`review-${currentIndex}`}
-        entering={SlideInRight.duration(300)}
-        exiting={SlideOutLeft.duration(300)}
-        style={styles.contentWrap}
-      >
-        {/* Progress Bar */}
-        <View style={styles.progressContainer}>
-          <View style={[styles.progressBar, { width: `${((currentIndex + 1) / unreviewedLinks.length) * 100}%` }]} />
-        </View>
-
-        {/* Card */}
-        <View style={styles.cardContainer} {...cardPanResponder.panHandlers}>
-          <View style={[styles.card, { backgroundColor: cardColor }]}>
-            {/* Domain */}
-            <View style={styles.domainRow}>
-              <View style={styles.favicon}>
-                <Ionicons name="link-outline" size={14} color="#fff" />
-              </View>
-              <Text style={styles.domainText}>{item.domain}</Text>
-            </View>
-
-            {/* Media Area */}
-            <View style={[styles.mediaArea, { backgroundColor: '#1B1E21' }] }>
-              <Ionicons name="link-outline" size={52} color="rgba(255,255,255,0.8)" />
-              {/* Unsorted Badge overlay on image */}
-              <View style={styles.unsortedBadge}>
-                <View style={styles.unsortedIcon} />
-                <Text style={styles.unsortedText}>{collectionName}</Text>
-              </View>
-            </View>
-
-            {/* Content Area */}
-            <View style={styles.cardContent}>
-              <Text style={styles.cardTitle} numberOfLines={2}>{item.title}</Text>
-              <Text style={styles.cardDescription} numberOfLines={3}>{item.description}</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Footer Actions */}
-        <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
-          <PressableScale
-            style={styles.navBtn}
-            onPress={handlePrev}
-            disabled={currentIndex === 0}
-          >
-            <Ionicons name="arrow-back" size={20} color={currentIndex === 0 ? secondaryColor : textColor} />
-          </PressableScale>
-
-          <PressableScale
-            style={[styles.mainBtn, { backgroundColor: thannuColors.sun }]}
-             onPress={() => void Linking.openURL(item.url)}
-          >
-            <Text style={[styles.mainBtnText, { color: '#000' }]}>Open link</Text>
-            <Ionicons name="arrow-forward" size={18} color="#000" />
-          </PressableScale>
-
-          <PressableScale
-            style={styles.navBtn}
-            onPress={handleNext}
-          >
-            <Ionicons name="arrow-forward" size={20} color={textColor} />
-          </PressableScale>
-        </View>
-      </Animated.View>
-    )
-  }
-
-  const renderCompleteState = () => (
-    <Animated.View
-      entering={FadeIn.delay(200).duration(400)}
-      style={styles.contentWrap}
-    >
-      <View style={styles.completeCenter}>
-        {/* Checkmark Circle */}
-        <View style={styles.checkCircle}>
-          <Ionicons name="checkmark" size={48} color="#fff" />
-        </View>
-        
-        <Text style={[styles.completeTitle, { color: textColor }]}>You are all caught up!</Text>
-        <Text style={[styles.completeSubtitle, { color: secondaryColor }]}>Great job.</Text>
-        
-        <View style={styles.viewedBadge}>
-          <Text style={styles.viewedText}>Reviewed {links.length - unreviewedLinks.length}</Text>
-        </View>
-      </View>
-
-      {/* Footer Actions */}
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
-        <PressableScale
-          style={[styles.mainBtn, { backgroundColor: '#fff', flex: 0.8, justifyContent: 'center' }]}
-          onPress={handlePrev}
-        >
-          <Ionicons name="arrow-back" size={18} color="#000" style={{ marginRight: 8 }} />
-          <Text style={[styles.mainBtnText, { color: '#000' }]}>Previous</Text>
-        </PressableScale>
-
-        <PressableScale
-          style={[styles.mainBtn, { backgroundColor: thannuColors.sun, flex: 1, justifyContent: 'center' }]}
-          onPress={() => router.back()}
-        >
-          <Ionicons name="home-outline" size={18} color="#000" style={{ marginRight: 8 }} />
-          <Text style={[styles.mainBtnText, { color: '#000' }]}>Done</Text>
-        </PressableScale>
-      </View>
-    </Animated.View>
-  )
-
   return (
-    <View style={[styles.container, { backgroundColor: bgColor }]}>
-      {renderHeader()}
-      <View style={styles.body}>
-        {isComplete ? renderCompleteState() : renderReviewState()}
-      </View>
-    </View>
+    <ScreenErrorBoundary screenName="Review">
+      <ReviewScreenContent />
+    </ScreenErrorBoundary>
   )
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  body: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm,
-  },
-  headerTitleWrap: {
-    justifyContent: 'center',
-  },
-  headerLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1,
-    marginBottom: -4,
-  },
-  counterRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-  },
-  counterCurrent: {
-    fontSize: 24,
-    fontWeight: '900',
-  },
-  counterTotal: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  closeBtn: {
-    width: 40,
-    height: 40,
+  root: { flex: 1, backgroundColor: palette.background, paddingHorizontal: 20 },
+  flex: { flex: 1 },
+  header: { minHeight: 52, flexDirection: 'row', alignItems: 'center' },
+  headerLabel: { fontSize: 13, lineHeight: 18, color: palette.muted },
+  counter: { fontSize: 24, lineHeight: 31, fontWeight: '700', color: palette.text },
+  counterTotal: { fontSize: 15, fontWeight: '600', color: palette.muted },
+  close: {
+    width: 44,
+    height: 44,
     borderRadius: thannuRadius.sm,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: '#2A2A2A',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  contentWrap: {
+  track: { height: 5, borderRadius: 3, backgroundColor: '#2A2A2A', marginTop: spacing.md, overflow: 'hidden' },
+  progress: { height: '100%', borderRadius: 3, backgroundColor: thannuColors.sun },
+  cardArea: { flex: 1, justifyContent: 'center', paddingVertical: 20, width: '100%', maxWidth: 480, alignSelf: 'center' },
+  card: { flexShrink: 1, maxHeight: 580, borderRadius: thannuRadius.lg, backgroundColor: thannuColors.white, padding: 14 },
+  source: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  sourceName: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '600', color: thannuColors.ink },
+  media: { flexShrink: 1, height: 330, borderRadius: thannuRadius.md, overflow: 'hidden' },
+  collectionChip: {
+    position: 'absolute',
+    left: 10,
+    bottom: 10,
+    maxWidth: '80%',
+    minHeight: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 10,
+    borderRadius: thannuRadius.sm,
+    borderWidth: strokeWidth.chip,
+    borderColor: thannuColors.ink,
+    backgroundColor: thannuColors.white,
+  },
+  dot: { width: 13, height: 13, borderRadius: 4, borderWidth: 1.5, borderColor: thannuColors.ink },
+  collectionName: { flexShrink: 1, fontSize: 13, lineHeight: 18, fontWeight: '600', color: thannuColors.ink },
+  textArea: { flexGrow: 0, marginTop: 14 },
+  title: { fontSize: 18, lineHeight: 25, fontWeight: '700', color: thannuColors.ink },
+  description: { fontSize: 14, lineHeight: 21, color: '#5B5B5B', marginTop: 6 },
+  footer: { flexDirection: 'row', gap: 12, width: '100%', maxWidth: 480, alignSelf: 'center' },
+  navButton: {
+    width: 58,
+    height: 58,
+    borderRadius: thannuRadius.md,
+    borderWidth: strokeWidth.chip,
+    borderColor: palette.outline,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mainButton: {
     flex: 1,
-  },
-  progressContainer: {
-    height: 4,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.md,
-    borderRadius: 2,
-    overflow: 'hidden',
-  },
-  progressBar: {
-    height: '100%',
+    height: 58,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    borderRadius: thannuRadius.md,
     backgroundColor: thannuColors.sun,
   },
-  cardContainer: {
-    flex: 1,
-    padding: spacing.lg,
-    justifyContent: 'center',
-  },
-  card: {
-    borderRadius: thannuRadius.lg,
-    padding: spacing.md,
-  },
-  domainRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  favicon: {
-    width: 20,
-    height: 20,
-    borderRadius: 6,
-    backgroundColor: '#E1306C',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  domainText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#000',
-  },
-  mediaArea: {
-    height: 300,
-    borderRadius: thannuRadius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.lg,
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  playBtn: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingLeft: 4,
-  },
-  unsortedBadge: {
-    position: 'absolute',
-    bottom: spacing.md,
-    left: spacing.md,
-    backgroundColor: '#fff',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: thannuRadius.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  unsortedIcon: {
-    width: 14,
-    height: 14,
-    borderRadius: 4,
-    borderWidth: 2,
-    borderColor: '#000',
-    backgroundColor: '#C2C4C6',
-  },
-  unsortedText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#000',
-  },
-  cardContent: {
-    gap: spacing.xs,
-  },
-  cardTitle: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#000',
-  },
-  cardDescription: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#666',
-    lineHeight: 20,
-  },
-  footer: {
-    flexDirection: 'row',
-    paddingHorizontal: spacing.lg,
-    gap: spacing.md,
-  },
-  navBtn: {
-    width: 56,
-    height: 56,
-    borderRadius: thannuRadius.md,
-    borderWidth: strokeWidth.card,
-    borderColor: 'rgba(255,255,255,0.2)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mainBtn: {
-    flex: 1,
-    height: 56,
-    borderRadius: thannuRadius.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-  },
-  mainBtnText: {
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  completeCenter: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkCircle: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: '#2CD97B',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.xl,
-  },
-  completeTitle: {
-    fontSize: 24,
-    fontWeight: '900',
-    marginBottom: spacing.xs,
-  },
-  completeSubtitle: {
-    fontSize: 16,
-    fontWeight: '500',
-    marginBottom: spacing.xl,
-  },
-  viewedBadge: {
-    backgroundColor: '#fff',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: thannuRadius.pill,
-  },
-  viewedText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#000',
-  },
+  mainButtonText: { fontSize: 16, lineHeight: 22, fontWeight: '700', color: thannuColors.ink },
+  pressed: { opacity: 0.7, transform: [{ scale: 0.97 }] },
+  done: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  mascot: { width: 240, height: 170, marginBottom: 24 },
+  doneTitle: { fontSize: 24, lineHeight: 32, fontWeight: '700', color: palette.text, textAlign: 'center' },
+  doneText: { fontSize: 16, lineHeight: 24, color: palette.muted, marginTop: 4 },
 })

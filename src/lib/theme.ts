@@ -1,9 +1,12 @@
 import { Platform, type ColorSchemeName } from 'react-native'
 
+/** Thannu: to put your things and your work away in order. */
+export const APP_NAME = 'Thannu(थान्नु)'
+
 export const lightColors = {
-  background: '#fff',
-  surface: '#f5f5f5',
-  text: '#000',
+  background: '#F9F9F9',
+  surface: '#FFFFFF',
+  text: '#121212',
   secondary: '#666',
   tertiary: '#999',
   border: '#ddd',
@@ -16,10 +19,10 @@ export const lightColors = {
 } as const
 
 export const darkColors = {
-  background: '#000',
-  surface: '#1c1c1e',
-  text: '#fff',
-  secondary: '#999',
+  background: '#121212',
+  surface: '#1F1F21',
+  text: '#F7F7F7',
+  secondary: '#A6A6A6',
   tertiary: '#666',
   border: '#333',
   primary: '#fff',
@@ -93,6 +96,30 @@ export function resolveIsDark(
   return mode === 'system' ? systemScheme === 'dark' : mode === 'dark'
 }
 
+// Sora ships one file per weight. Setting `fontWeight` next to a custom family
+// makes Android fall back to Roboto, so pick the family by weight instead.
+export const soraFont = {
+  regular: 'Sora_400Regular',
+  semibold: 'Sora_600SemiBold',
+  bold: 'Sora_700Bold',
+} as const
+
+export function fontForWeight(weight: string | number | undefined): string {
+  const value = weight === 'bold' ? 700 : Number(weight ?? 400) || 400
+  if (value >= 700) return soraFont.bold
+  return value >= 500 ? soraFont.semibold : soraFont.regular
+}
+
+/** Black or white, whichever is readable on the given hex colour. */
+export function readableOn(hex: string): string {
+  const match = /^#?([0-9a-f]{6})/i.exec(hex)
+  if (!match) return thannuColors.ink
+  const value = parseInt(match[1], 16)
+  const luminance =
+    (0.299 * (value >> 16) + 0.587 * ((value >> 8) & 255) + 0.114 * (value & 255)) / 255
+  return luminance > 0.4 ? thannuColors.ink : thannuColors.white
+}
+
 // System font stacks per platform; the web values are CSS variables defined in src/global.css
 export const Fonts = Platform.select({
   ios: {
@@ -115,34 +142,32 @@ export const Fonts = Platform.select({
   },
 })
 
-// Layout constants for the floating tab bars and wide-screen content.
-// Native platforms render a bottom tab bar; web renders a floating tab bar
-// pinned to the top of the viewport (see AppTabs.web.tsx).
-export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0
-export const TopTabInset = Platform.select({ web: 72 }) ?? 0
+// Centered column width on tablets and the web.
 export const MaxContentWidth = 800
 
 // ─── Thannu design tokens ─────────────────────────────────────────────────────
 // Full neo-brutalist palette from design.md §3.1
 export const thannuColors = {
   ink: '#121212',
-  paper: '#F7F6F2',
+  paper: '#F9F9F9',
   cream: '#FFF7E6',
   white: '#FFFFFF',
-  sun: '#FFC93C',
+  sun: '#FFD166',
   sunSoft: '#FFE29A',
   blue: '#3B7BE8',
   orange: '#FF6B1A',
-  mint: '#19BE95',
-  mintSoft: '#E3F7EF',
+  mint: '#01D6A1',
+  mintSoft: '#E9FBF2',
   lime: '#A3E635',
   coral: '#FF5A5F',
+  brand: '#FEC854', // mascot background: app icon, splash, sign-in
   violet: '#7C4DFF',
   violetSoft: '#ECE5FF',
   pink: '#FFB4CC',
   brown: '#8B5A2B',
   tan: '#EBD9A8',
   slate: '#5E7A9E',
+  grey: '#999999',
   textMuted: '#5B5B5B',
   line: '#D9D7D0',
 } as const
@@ -166,10 +191,10 @@ export const hardShadow = {
 } as const
 
 // Thick near-black border widths per design.md §3.3
-export const strokeWidth = { card: 2.5, chip: 2 } as const
+export const strokeWidth = { card: 3, chip: 2 } as const
 
 // Thannu extended radii — cards get larger rounding
-export const thannuRadius = { sm: 10, md: 16, lg: 22, pill: 999 } as const
+export const thannuRadius = { sm: 10, md: 12, lg: 22, pill: 999 } as const
 
 // Minimum tappable area per design.md §3.3
 export const minTouchTarget = 44

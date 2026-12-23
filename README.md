@@ -1,7 +1,9 @@
 # thannu
 
 
-Built with [Expo](https://expo.dev) and React Native. Uses **[development builds](https://docs.expo.dev/develop/development-builds/introduction/)**: you compile the app once (locally or in the cloud with EAS), install it on your simulator or phone, and from then on iterate with instant JavaScript reloads. Expo Go is not supported — this app ships native modules, and the incoming share receiver requires a custom native build.
+Built with [Expo](https://expo.dev) and React Native. Sign-in uses Firebase and the library is kept in MongoDB Atlas, through the small server in `server/`. **Follow [SETUP.md](SETUP.md) to fill in your own Firebase and MongoDB settings.**
+
+Uses **[development builds](https://docs.expo.dev/develop/development-builds/introduction/)**: you compile the app once (locally or in the cloud with EAS), install it on your simulator or phone, and from then on iterate with instant JavaScript reloads. Expo Go is not supported — this app ships native modules, and the incoming share receiver requires a custom native build.
 
 ## What's inside
 
@@ -20,7 +22,7 @@ Built with [Expo](https://expo.dev) and React Native. Uses **[development builds
 
 ## Requirements
 
-- [Node.js](https://nodejs.org) 22.13 or newer
+- [Node.js](https://nodejs.org) 22.24 or newer
 - For local builds: Xcode (Mac only) for iOS, Android Studio for Android
 - Or a free [Expo account](https://expo.dev) to compile in the cloud with [EAS Build](https://docs.expo.dev/build/introduction/) — no Xcode or Android Studio needed
 
@@ -56,21 +58,24 @@ Built with [Expo](https://expo.dev) and React Native. Uses **[development builds
 
    The dev server connects to your installed development build — from here on it's instant reloads. Press `w` to open the web version.
 
-After enabling or changing the incoming share receiver in `app.json`, rebuild the native app so iOS gets the share extension and Android gets the `SEND` intent filters. Expo Go cannot appear in the system share sheet for this project.
+After enabling or changing the incoming share receiver in `app.json`, rebuild the native app so iOS gets the share extension and Android gets the `SEND` intent filters. Expo Go cannot appear in the system share sheet for this project. On iOS the share menu opens a small native popup (`targets/share-popup`) that saves without opening the app; on Android the app opens with only the save popup showing.
+
+To try the app in Expo Go, run `npx expo start --go` and scan the QR code.
 
 ## Project structure
 
 ```
 src/
-├── app/            # Screens — each file is a route (Home, Settings)
+├── app/            # Screens — each file is a route
 ├── components/
-│   ├── ui/         # Button, Card, Input, Text
+│   ├── ui/         # Sticker, IconButton, BottomSheet, Text, Input
 │   ├── error/      # Error boundaries
-│   ├── AppTabs     # Tab bar (native + web variants)
-│   └── Screen      # Shared screen scaffold (safe areas, tab insets, max width)
-├── hooks/          # useColors, useIsDark, useColorScheme
-├── lib/            # theme.ts (design tokens), storage.ts (AsyncStorage helpers)
-└── stores/         # Zustand stores (theme mode, persisted on device)
+│   └── Screen      # Shared screen scaffold (safe areas, max width)
+├── hooks/          # Theme, cloud sync, saving links
+├── lib/            # theme.ts (design tokens), files, dialogs, link sources
+├── services/       # Backup and import, link previews, reminders, Firebase sign-in, server client
+└── stores/         # Zustand stores (links, collections, settings, theme)
+server/             # API between the app and MongoDB Atlas (Node, Express)
 ```
 
 ## Where to make changes
@@ -87,6 +92,10 @@ Add new libraries with `npx expo install <package>` (not plain `npm install`) so
 ```bash
 npm run lint       # ESLint
 npm run typecheck  # TypeScript
+npm run server     # API server on port 4000
+
+# Server tests. Use a local MongoDB, never the real one.
+TEST_MONGODB_URI=mongodb://127.0.0.1:27017 npm run server:test
 ```
 
 ## License

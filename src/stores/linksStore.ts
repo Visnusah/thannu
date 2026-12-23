@@ -17,6 +17,16 @@ export type LinkRecord = {
   reviewedAt: number | null
   createdAt: number
   isPinned: boolean
+  /**
+   * User-picked cover. Either a file name inside the app's link-images folder
+   * or a data: URL on web. Stays on this device; `imageUrl` keeps the original.
+   */
+  customImage?: string | null
+  /** Site name and icon read from the page, e.g. "GitHub". Local only. */
+  siteName?: string | null
+  faviconUrl?: string | null
+  /** False while a local change has not reached the cloud yet. */
+  synced?: boolean
 }
 
 type AddLinkInput = {
@@ -28,12 +38,16 @@ type AddLinkInput = {
   imageUrl?: string | null
   tags?: string[]
   notes?: string
+  siteName?: string | null
+  faviconUrl?: string | null
 }
 
 type LinkUpdates = Partial<Omit<LinkRecord, 'id' | 'createdAt'>>
 
 type LinksState = {
   links: LinkRecord[]
+  /** Links deleted here whose cloud copy still has to be removed. */
+  pendingDeletes: string[]
   addLink: (input: AddLinkInput) => string
   updateLink: (id: string, updates: LinkUpdates) => void
   removeLink: (id: string) => void
@@ -69,7 +83,7 @@ export function isValidLinkUrl(value: string): boolean {
   }
 }
 
-function createId(): string {
+export function createId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
 }
 
@@ -77,6 +91,7 @@ export const useLinksStore = create<LinksState>()(
   persist(
     (set) => ({
       links: [],
+      pendingDeletes: [],
       addLink: (input) => {
         const url = input.url.trim()
         const id = createId()
@@ -93,6 +108,9 @@ export const useLinksStore = create<LinksState>()(
           reviewedAt: null,
           createdAt: Date.now(),
           isPinned: false,
+          siteName: input.siteName ?? null,
+          faviconUrl: input.faviconUrl ?? null,
+          synced: false,
         }
 
         set((state) => ({ links: [link, ...state.links] }))
@@ -100,27 +118,30 @@ export const useLinksStore = create<LinksState>()(
       },
       updateLink: (id, updates) =>
         set((state) => ({
-          links: state.links.map((link) => (link.id === id ? { ...link, ...updates } : link)),
+          links: state.links.map((link) => (link.id === id ? { ...link, synced: false, ...updates } : link)),
         })),
       removeLink: (id) =>
-        set((state) => ({ links: state.links.filter((link) => link.id !== id) })),
+        set((state) => ({
+          links: state.links.filter((link) => link.id !== id),
+          pendingDeletes: [...state.pendingDeletes, id],
+        })),
       markReviewed: (id) =>
         set((state) => ({
           links: state.links.map((link) =>
-            link.id === id ? { ...link, reviewedAt: link.reviewedAt || Date.now() } : link
+            link.id === id ? { ...link, reviewedAt: link.reviewedAt || Date.now(), synced: false } : link
           ),
         })),
       markAllReviewed: () =>
         set((state) => ({
           links: state.links.map((link) =>
-            link.reviewedAt === null ? { ...link, reviewedAt: Date.now() } : link
+            link.reviewedAt === null ? { ...link, reviewedAt: Date.now(), synced: false } : link
           ),
         })),
       moveLink: (id, collectionId) =>
         set((state) => ({
-          links: state.links.map((link) => (link.id === id ? { ...link, collectionId } : link)),
+          links: state.links.map((link) => (link.id === id ? { ...link, collectionId, synced: false } : link)),
         })),
-      clearLinks: () => set({ links: [] }),
+      clearLinks: () => set({ links: [], pendingDeletes: [] }),
     }),
     {
       name: 'thannu-links-storage',

@@ -5,8 +5,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useColors, useResponsive } from '@/hooks'
 import {
   spacing,
-  BottomTabInset,
-  TopTabInset,
   MaxContentWidth,
   screenPaddingH,
   type Colors,
@@ -44,8 +42,8 @@ const createStyles = (colors: Colors) =>
   })
 
 /**
- * Shared screen scaffold: themed background, safe-area padding, clearance for
- * the floating tab bars, and a centered max-width column on wide viewports.
+ * Shared screen scaffold: themed background, safe-area padding,
+ * and a centered max-width column on wide viewports.
  * Padding automatically adapts to the device's screen width breakpoint.
  * Every screen should render its content inside a Screen.
  */
@@ -64,8 +62,8 @@ export function Screen({
   const hPad = horizontalPadding ?? screenPaddingH[size]
 
   const insetStyle = {
-    paddingTop: insets.top + TopTabInset,
-    paddingBottom: insets.bottom + BottomTabInset + spacing.md,
+    paddingTop: insets.top + spacing.sm,
+    paddingBottom: insets.bottom + spacing.lg,
     paddingLeft: insets.left + hPad,
     paddingRight: insets.right + hPad,
   }

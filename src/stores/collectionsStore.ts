@@ -17,13 +17,25 @@ export type Collection = {
   parentId?: string | null
   createdAt: number
   isSystem?: boolean
+  /** False while a local change has not reached the cloud yet. */
+  synced?: boolean
+}
+
+export type CollectionInput = {
+  /** Only for collections that already got an id elsewhere (share popup) */
+  id?: string
+  name: string
+  color: string
+  icon: string
+  priority?: CollectionPriority
+  parentId?: string | null
 }
 
 export const UNSORTED_COLLECTION: Collection = {
   id: 'unsorted',
   name: 'Unsorted',
-  icon: 'file-tray-outline',
-  color: thannuColors.slate,
+  icon: 'folder-outline',
+  color: thannuColors.grey,
   itemCount: 0,
   newCount: 0,
   priority: 'none',
@@ -39,7 +51,9 @@ const MOCK_COLLECTION_IDS = new Set(['1', '2', '3', '4'])
 
 type CollectionsState = {
   collections: Collection[]
-  addCollection: (collection: { name: string; color: string; icon: string; parentId?: string | null }) => Collection
+  /** Collections deleted here whose cloud copy still has to be removed. */
+  pendingDeletes: string[]
+  addCollection: (collection: CollectionInput) => Collection
   updateCollection: (id: string, updates: Partial<Omit<Collection, 'id' | 'createdAt'>>) => void
   removeCollection: (id: string) => void
   clearNonSystemCollections: () => void
@@ -50,17 +64,19 @@ export const useCollectionsStore = create<CollectionsState>()(
   persist(
     (set) => ({
       collections: INITIAL_COLLECTIONS,
+      pendingDeletes: [],
       addCollection: (data) => {
         const newCollection: Collection = {
-          id: `col_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          id: data.id ?? `col_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
           name: data.name,
           icon: data.icon,
           color: data.color,
           itemCount: 0,
           newCount: 0,
-          priority: 'none',
+          priority: data.priority ?? 'none',
           parentId: data.parentId ?? null,
           createdAt: Date.now(),
+          synced: false,
         }
         set((state) => ({ collections: [...state.collections, newCollection] }))
         return newCollection
@@ -68,7 +84,7 @@ export const useCollectionsStore = create<CollectionsState>()(
       updateCollection: (id, updates) =>
         set((state) => ({
           collections: state.collections.map((collection) =>
-            collection.id === id ? { ...collection, ...updates } : collection
+            collection.id === id ? { ...collection, synced: false, ...updates } : collection
           ),
         })),
       removeCollection: (id) =>
@@ -86,11 +102,13 @@ export const useCollectionsStore = create<CollectionsState>()(
           }
           return {
             collections: state.collections.filter((collection) => !idsToRemove.has(collection.id) || collection.isSystem),
+            pendingDeletes: [...state.pendingDeletes, id],
           }
         }),
       clearNonSystemCollections: () =>
         set((state) => ({
           collections: state.collections.filter((c) => c.isSystem),
+          pendingDeletes: [],
         })),
       ensureUnsortedCollection: () => {
         let found: Collection | undefined
@@ -108,13 +126,13 @@ export const useCollectionsStore = create<CollectionsState>()(
     {
       name: 'thannu-collections-storage',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 2,
+      version: 3,
       migrate: (persistedState: unknown, version: number) => {
         const state = persistedState as { collections?: Collection[] } | undefined
         if (state?.collections) {
           const collections = state.collections
             .filter((c) => c.isSystem || !MOCK_COLLECTION_IDS.has(c.id))
-            .map((c) => (c.icon === 'inbox-outline' ? { ...c, icon: 'file-tray-outline' } : c))
+            .map((c) => (c.id === UNSORTED_COLLECTION.id ? UNSORTED_COLLECTION : c))
           return { ...state, collections }
         }
         return state

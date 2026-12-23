@@ -2,7 +2,6 @@ import { useMemo, useState, forwardRef } from 'react'
 import {
   Pressable,
   StyleSheet,
-  Text,
   TextInput,
   View,
   type TextInputProps,
@@ -12,7 +11,9 @@ import {
 import { Ionicons } from '@expo/vector-icons'
 
 import { useColors, useResponsive } from '@/hooks'
-import { spacing, fontSize, fontWeight, borderRadius, minTouchTarget, type Colors } from '@/lib'
+import { spacing, fontSize, fontWeight, soraFont, strokeWidth, thannuRadius, minTouchTarget, type Colors } from '@/lib'
+
+import { Text } from './Text'
 
 type InputProps = TextInputProps & {
   label?: string
@@ -31,16 +32,16 @@ const createStyles = (colors: Colors, isSmall: boolean) =>
     },
     label: {
       fontSize: isSmall ? fontSize.xs + 1 : fontSize.sm,
-      fontWeight: fontWeight.medium,
+      fontWeight: fontWeight.semibold,
       color: colors.text,
       marginBottom: spacing.xs,
     },
     inputContainer: {
       flexDirection: 'row',
       alignItems: 'center',
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: borderRadius.md,
+      borderWidth: strokeWidth.chip,
+      borderColor: colors.text,
+      borderRadius: thannuRadius.md,
       backgroundColor: colors.surface,
       minHeight: minTouchTarget,
     },
@@ -55,6 +56,7 @@ const createStyles = (colors: Colors, isSmall: boolean) =>
     },
     input: {
       flex: 1,
+      fontFamily: soraFont.regular,
       paddingVertical: isSmall ? spacing.sm : spacing.md,
       paddingHorizontal: isSmall ? spacing.sm : spacing.md,
       fontSize: isSmall ? fontSize.sm : fontSize.base,
@@ -197,3 +199,4 @@ export const Input = forwardRef<unknown, InputProps>(
     </View>
   )
 })
+Input.displayName = 'Input'

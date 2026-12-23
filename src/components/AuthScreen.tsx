@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons'
+import { Image } from 'expo-image'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import {
@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/Input'
 import { Text } from '@/components/ui/Text'
 import { useAuth, useColors, useResponsive } from '@/hooks'
 import {
+  APP_NAME,
   fontSize,
   fontWeight,
   minTouchTarget,
@@ -29,6 +30,8 @@ import {
   signIn,
   signUp,
 } from '@/services/firebase'
+
+const mascot = require('../../assets/images/mascot.png')
 
 type AuthMode = 'signIn' | 'signUp'
 
@@ -54,24 +57,10 @@ const createStyles = (colors: Colors, isSmall: boolean) =>
       alignSelf: 'stretch',
       gap: spacing.sm,
     },
-    brandMark: {
-      width: 58,
-      height: 58,
-      borderRadius: thannuRadius.md,
-      borderWidth: strokeWidth.card,
-      borderColor: thannuColors.ink,
-      backgroundColor: thannuColors.sun,
-      alignItems: 'center',
-      justifyContent: 'center',
-      shadowColor: thannuColors.ink,
-      shadowOffset: { width: 4, height: 4 },
-      shadowOpacity: 1,
-      shadowRadius: 0,
-      elevation: 5,
-    },
+    mascot: { width: isSmall ? 170 : 210, height: isSmall ? 120 : 148 },
     brandName: {
       color: colors.text,
-      fontSize: isSmall ? 22 : 36,
+      fontSize: isSmall ? 26 : 32,
       fontWeight: fontWeight.bold,
       letterSpacing: -1,
       textAlign: 'center',
@@ -211,12 +200,10 @@ export function AuthScreen({ mode }: AuthScreenProps) {
       >
         <View style={styles.container}>
           <View style={styles.brand}>
-            <View style={styles.brandMark}>
-              <Ionicons name="bookmark" size={30} color={thannuColors.violet} />
-            </View>
-            <Text style={styles.brandName}>Thannu</Text>
+            <Image source={mascot} style={styles.mascot} contentFit="contain" />
+            <Text style={styles.brandName}>{APP_NAME}</Text>
             <Text variant="bodySmall" style={styles.tagline}>
-              Save it. Get reminded.
+              Save now. Find anytime.
             </Text>
           </View>
 
