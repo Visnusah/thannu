@@ -116,6 +116,19 @@ test('keeps the library id after deleting everything', options, async () => {
   assert.notEqual((await read('gus')).libraryId, first.libraryId)
 })
 
+test('answers "not ready" while the database is out of reach', options, async () => {
+  let problem = 'Starting.'
+  const { app } = createApp({ db, projectId, getProblem: () => problem })
+  const early = await new Promise((resolve) => {
+    const instance = app.listen(0, () => resolve(instance))
+  })
+  const health = () => fetch(`http://127.0.0.1:${early.address().port}/health`)
+  assert.equal((await health()).status, 503)
+  problem = null
+  assert.equal((await health()).status, 200)
+  early.close()
+})
+
 test('refuses bad input', options, async () => {
   const put = async (path, body) => (await call('hal', 'PUT', path, body)).status
   assert.equal(await put('/library/links', { links: [{ id: { $gt: '' }, url: 'https://x.example' }] }), 400)

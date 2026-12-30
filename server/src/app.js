@@ -4,7 +4,8 @@ import { requireUser } from './auth.js'
 import { createLibrary } from './library.js'
 import { InvalidRequest, parseCollections, parseLinks } from './validate.js'
 
-export function createApp({ db, projectId, keys }) {
+/** `getProblem` says why the database cannot be used yet, or returns null. */
+export function createApp({ db, projectId, keys, getProblem = () => null }) {
   const app = express()
   const library = createLibrary(db)
 
@@ -22,6 +23,14 @@ export function createApp({ db, projectId, keys }) {
     })
     if (req.method === 'OPTIONS') return res.sendStatus(204)
     next()
+  })
+
+  // While the database is out of reach the server still answers. A host such as
+  // Render stops a server that stays silent, and the app knows 503 means "wait".
+  app.use((req, res, next) => {
+    const problem = getProblem()
+    if (!problem) return next()
+    res.set('Retry-After', '10').status(503).json({ ok: false, error: problem })
   })
 
   app.get('/health', async (req, res) => {

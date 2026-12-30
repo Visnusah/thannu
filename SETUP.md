@@ -122,7 +122,7 @@ Then use two terminals. First the server:
 npm run server
 ```
 
-It should say `Connected to MongoDB. Thannu server is running on port 4000.`
+It should say `Connected to MongoDB. The Thannu server is ready.`
 
 Then the app:
 

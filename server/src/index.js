@@ -44,7 +44,7 @@ async function connect(client) {
       const { fatal, hint } = explain(error)
       if (hint !== lastHint) console.error(`Could not connect to MongoDB. ${hint}`)
       if (fatal) process.exit(1)
-      if (lastHint === null) console.error('Trying again every 10 seconds. Press Ctrl+C to stop.')
+      if (lastHint === null) console.error('Trying again every 10 seconds.')
       lastHint = hint
       await new Promise((resolve) => setTimeout(resolve, RETRY_MS))
     }
@@ -65,16 +65,21 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
   })
 }
 
-await connect(client)
+let problem = 'The server is starting. Try again in a minute.'
 const { app, library } = createApp({
   db: client.db(process.env.MONGODB_DB?.trim() || 'thannu'),
   projectId,
+  getProblem: () => problem,
 })
-await library.createIndexes()
 app.listen(port, (error) => {
   if (error) {
     console.error(`Could not listen on port ${port}:`, error.message)
     process.exit(1)
   }
-  console.log(`Connected to MongoDB. Thannu server is running on port ${port}.`)
+  console.log(`Listening on port ${port}. Connecting to MongoDB...`)
 })
+
+await connect(client)
+await library.createIndexes()
+problem = null
+console.log('Connected to MongoDB. The Thannu server is ready.')
