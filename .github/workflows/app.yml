@@ -1,0 +1,103 @@
+# Checks every change, then sends it to the installed app. See SETUP.md, step 5.
+name: App
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  # A newer commit makes checking an older pull request pointless, but an update
+  # that is being published should finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  app:
+    name: Check the app
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Building first also writes the route types that the type check needs.
+      - name: Build the Android bundle
+        run: npx expo export --platform android --output-dir "$RUNNER_TEMP/app"
+      - run: npm run typecheck
+      - run: npm run lint
+
+  server:
+    name: Test the server
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mongo:
+        image: mongo:8
+        ports: ['27017:27017']
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm test
+        env:
+          TEST_MONGODB_URI: mongodb://127.0.0.1:27017
+
+  update:
+    name: Update the installed app
+    needs: [app, server]
+    # Set the repository variable APP_UPDATES to "off" to pause updates, for
+    # example while a round of user tests is running.
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && vars.APP_UPDATES != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - name: Look for the Expo token
+        id: token
+        run: |
+          if [ -n "$EXPO_TOKEN" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No update was sent. Add the EXPO_TOKEN secret first (SETUP.md, step 5)."
+          fi
+      - uses: actions/checkout@v7
+        if: steps.token.outputs.found
+      - uses: actions/setup-node@v7
+        if: steps.token.outputs.found
+        with:
+          node-version: 24
+          cache: npm
+      - uses: expo/expo-github-action@v9
+        if: steps.token.outputs.found
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - run: npm ci
+        if: steps.token.outputs.found
+      # An update without these would sign everybody out of a working app.
+      - name: Check that Expo has the app settings
+        if: steps.token.outputs.found
+        run: eas env:exec preview 'test -n "$EXPO_PUBLIC_FIREBASE_API_KEY" && test -n "$EXPO_PUBLIC_API_URL"' --non-interactive
+      - name: Publish
+        if: steps.token.outputs.found
+        env:
+          MESSAGE: ${{ github.event.head_commit.message || 'Started by hand' }}
+        run: |
+          eas update --channel preview --environment preview --platform android \
+            --message "$(printf '%s' "$MESSAGE" | head -n 1 | cut -c1-120)" --non-interactive

@@ -191,6 +191,47 @@ the server on your computer while developing, empty the line in `.env.local`.
 
 ---
 
+## Step 5: Checks and app updates (CI/CD)
+
+After every push to `master`, GitHub runs `.github/workflows/app.yml`:
+
+1. It checks the types and code style, builds the app and tests the server.
+2. If everything passes, it sends the new version to the installed app. No new
+   APK is needed. The app downloads it when it is opened and shows it the next
+   time it starts. **Settings** shows the date of the update at the bottom.
+
+A pull request only runs the checks. Render updates the server by itself.
+
+### Set it up once
+
+1. On [expo.dev](https://expo.dev/settings/access-tokens), create an access token
+   and copy it.
+2. On GitHub, open the repository's **Settings > Secrets and variables >
+   Actions**, click **New repository secret**, name it `EXPO_TOKEN` and paste the
+   token. Never put it in a file.
+3. Make one new APK and install it. Older ones cannot receive updates:
+
+   ```bash
+   eas build --profile preview --platform android
+   ```
+
+### When a new APK is still needed
+
+- After adding or upgrading a package with native code, or upgrading Expo
+- After changing the icon, the name, permissions or plugins in `app.json`
+
+**Raise `version` in `app.json` first**, for example from `1.0.0` to `1.1.0`.
+Updates only go to apps with the same version, so an old app never receives code
+that it cannot run.
+
+### Pause updates during user tests
+
+Everybody in a round should test the same version. On GitHub, under **Settings >
+Secrets and variables > Actions > Variables**, add `APP_UPDATES` with the value
+`off`. The checks still run. Delete the variable to continue.
+
+---
+
 ## If something goes wrong
 
 Sync problems show up in the app under **Settings > Cloud Sync**, and in the Expo
@@ -207,6 +248,7 @@ Links stay on the phone meanwhile and upload once it works.
 | Server: `ENOTFOUND` or `querySrv` | The cluster address in the connection string is wrong or incomplete |
 | Server: `Atlas does not allow this computer` | Add your IP address under Network Access (step 2). The server connects by itself after that |
 | Sync failed: "No Thannu server at ..." or "could not be reached" | The server is not running, the phone is on another Wi-Fi, or a firewall blocks port 4000 |
+| The app does not show a new change | Close it completely and open it twice. Check under **Actions** on GitHub that the last run is green |
 | Sync failed: "belongs to another Firebase project" | `FIREBASE_PROJECT_ID` in `server/.env` is not the app's project ID |
 
 ---

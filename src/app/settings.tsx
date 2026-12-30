@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons'
 import Constants from 'expo-constants'
 import * as Haptics from 'expo-haptics'
 import { useRouter } from 'expo-router'
+import * as Updates from 'expo-updates'
 import { useState, type ReactNode } from 'react'
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Switch, View } from 'react-native'
 
@@ -17,6 +18,19 @@ import { getFirebaseErrorMessage, signOut } from '@/services/firebase'
 import { requestReminderPermission } from '@/services/reminders'
 import { isCloudConfigured } from '@/services/api'
 import { useLinksStore, useSettingsStore, useSyncStore, useThemeStore, useUnsyncedCount } from '@/stores'
+
+/** "1.0.0", with the date of the last update the app received since it was installed. */
+function versionLabel(): string {
+  const version = Constants.expoConfig?.version ?? '1.0.0'
+  if (Updates.isEmbeddedLaunch || !Updates.createdAt) return version
+  const date = Updates.createdAt.toLocaleString([], {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  return `${version}, updated ${date}`
+}
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
@@ -286,7 +300,7 @@ function SettingsScreenContent() {
       <View style={styles.about}>
         <Text style={styles.aboutName}>{APP_NAME}</Text>
         <Text variant="caption" style={styles.aboutText}>न छरियोस् सामान, न अड्कियोस् काम; समयमै थान्को लगाउनु नै सफलताको नाम!</Text>
-        <Text variant="caption">Version {Constants.expoConfig?.version ?? '1.0.0'}</Text>
+        <Text variant="caption">Version {versionLabel()}</Text>
       </View>
 
       <ActionSheet

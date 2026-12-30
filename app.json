@@ -114,6 +114,12 @@
         "projectId": "b97360fa-b835-457c-a0cc-a0014f7b35a6"
       }
     },
-    "owner": "kamleshsah514"
+    "owner": "kamleshsah514",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/b97360fa-b835-457c-a0cc-a0014f7b35a6"
+    }
   }
 }
