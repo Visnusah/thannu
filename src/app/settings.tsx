@@ -15,7 +15,8 @@ import { exportLibrary, importLibrary, type ExportFormat } from '@/services/back
 import { parseImport, type ImportData } from '@/services/backupFormat'
 import { getFirebaseErrorMessage, signOut } from '@/services/firebase'
 import { requestReminderPermission } from '@/services/reminders'
-import { useLinksStore, useSettingsStore, useThemeStore } from '@/stores'
+import { isCloudConfigured } from '@/services/api'
+import { useLinksStore, useSettingsStore, useSyncStore, useThemeStore, useUnsyncedCount } from '@/stores'
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
@@ -27,6 +28,8 @@ function SettingsScreenContent() {
   const settings = useSettingsStore()
   const setThemeMode = useThemeStore((state) => state.setMode)
   const linkCount = useLinksStore((state) => state.links.length)
+  const sync = useSyncStore()
+  const unsynced = useUnsyncedCount()
 
   const [busy, setBusy] = useState<'export' | 'restore' | 'import' | 'delete' | null>(null)
   const [exportOpen, setExportOpen] = useState(false)
@@ -164,6 +167,20 @@ function SettingsScreenContent() {
     }
   }
 
+  const failed = sync.error !== null
+  const waiting = `${plural(unsynced, 'change')} not backed up.`
+  const syncStatus = !isCloudConfigured
+    ? 'Off. Your links are only on this device.'
+    : sync.syncing
+      ? 'Syncing…'
+      : sync.error !== null
+        ? `${unsynced > 0 ? waiting : 'Could not sync.'} ${sync.error} Tap to try again.`
+        : unsynced > 0
+          ? `${waiting} Tap to sync now.`
+          : sync.lastSyncedAt
+            ? `Everything is backed up. Checked at ${new Date(sync.lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+            : 'Waiting to sync'
+
   return (
     <Screen scroll>
       <ScreenHeader title="Settings" />
@@ -206,6 +223,15 @@ function SettingsScreenContent() {
       </Section>
 
       <Section title="Your data">
+        <SettingsRow
+          icon={failed ? 'cloud-offline-outline' : 'cloud-done-outline'}
+          title="Cloud Sync"
+          subtitle={syncStatus}
+          danger={failed}
+          busy={sync.syncing}
+          disabled={!isCloudConfigured}
+          onPress={syncInBackground}
+        />
         <SettingsRow
           icon="share-outline"
           title="Export Backup"
@@ -322,14 +348,19 @@ function RowBody({ icon, title, subtitle, danger }: RowProps) {
   )
 }
 
-function SettingsRow({ busy = false, onPress, ...body }: RowProps & { busy?: boolean; onPress: () => void }) {
+function SettingsRow({
+  busy = false,
+  disabled = false,
+  onPress,
+  ...body
+}: RowProps & { busy?: boolean; disabled?: boolean; onPress: () => void }) {
   const colors = useColors()
   return (
     <Pressable
       onPress={onPress}
-      disabled={busy}
+      disabled={busy || disabled}
       accessibilityRole="button"
-      accessibilityState={{ busy }}
+      accessibilityState={{ busy, disabled }}
       style={({ pressed }) => [
         styles.row,
         { borderBottomColor: colors.border },
@@ -339,7 +370,7 @@ function SettingsRow({ busy = false, onPress, ...body }: RowProps & { busy?: boo
       <RowBody {...body} />
       {busy ? (
         <ActivityIndicator color={colors.text} />
-      ) : (
+      ) : disabled ? null : (
         <Ionicons name="chevron-forward" size={20} color={colors.secondary} />
       )}
     </Pressable>

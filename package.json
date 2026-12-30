@@ -59,7 +59,8 @@
     "typecheck": "tsc --noEmit",
     "server": "npm --prefix server run dev",
     "server:install": "npm --prefix server install",
-    "server:test": "npm --prefix server test"
+    "server:test": "npm --prefix server test",
+    "env:push": "node scripts/push-env.js"
   },
   "private": true
 }

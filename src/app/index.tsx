@@ -15,7 +15,7 @@ import {
 } from '@/components'
 import { ScreenErrorBoundary } from '@/components/error'
 import { IconButton, Sticker, Text } from '@/components/ui'
-import { useColors, useIsDark, useResponsive, useLibraryActions } from '@/hooks'
+import { syncNow, useAuth, useColors, useIsDark, useResponsive, useLibraryActions } from '@/hooks'
 import {
   confirm,
   gridGap,
@@ -33,6 +33,8 @@ import {
   useCollectionsStore,
   useLinksStore,
   useSettingsStore,
+  useSyncStore,
+  useUnsyncedCount,
   type CollectionInput,
   type CollectionSort,
 } from '@/stores'
@@ -58,6 +60,11 @@ function HomeScreenContent() {
   const sort = useSettingsStore((state) => state.collectionSort)
   const setSort = useSettingsStore((state) => state.setCollectionSort)
   const { pushCollection, deleteCollection } = useLibraryActions()
+  const { user } = useAuth()
+  const unsynced = useUnsyncedCount()
+  const syncing = useSyncStore((state) => state.syncing)
+  // Only when uploading failed: a change that is on its way needs no attention.
+  const syncFailed = useSyncStore((state) => state.error !== null) && unsynced > 0
 
   const [input, setInput] = useState('')
   const [inputError, setInputError] = useState<string | null>(null)
@@ -222,6 +229,25 @@ function HomeScreenContent() {
           </Animated.View>
         )}
 
+        {syncFailed && (
+          <Pressable
+            onPress={() => {
+              if (user) syncNow(user.uid).catch((error) => console.warn('[Home] Sync failed:', error))
+            }}
+            disabled={syncing}
+            accessibilityRole="button"
+            accessibilityLabel={`${unsynced} ${unsynced === 1 ? 'change' : 'changes'} not backed up. Try again`}
+            accessibilityState={{ busy: syncing }}
+            style={({ pressed }) => [styles.syncRow, pressed && { opacity: 0.6 }]}
+          >
+            <Ionicons name="cloud-offline-outline" size={20} color={colors.danger} />
+            <Text variant="label" style={styles.syncText}>
+              {unsynced} {unsynced === 1 ? 'change' : 'changes'} not backed up
+            </Text>
+            <Text variant="label" style={styles.syncAction}>{syncing ? 'Trying…' : 'Try again'}</Text>
+          </Pressable>
+        )}
+
         <View style={styles.sectionRow}>
           <Text style={styles.sectionTitle} accessibilityRole="header">My Collections</Text>
           <Pressable
@@ -329,6 +355,9 @@ const styles = StyleSheet.create({
   },
   bannerText: { flex: 1 },
   bannerTitle: { fontSize: 16, lineHeight: 22, fontWeight: '700' },
+  syncRow: { minHeight: 44, marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 4 },
+  syncText: { flex: 1 },
+  syncAction: { fontWeight: '700', textDecorationLine: 'underline' },
   sectionRow: {
     flexDirection: 'row',
     alignItems: 'center',

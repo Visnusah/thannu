@@ -1,0 +1,22 @@
+# Puts the server in /server online with Render. See SETUP.md, step 4.
+services:
+  - type: web
+    name: thannu-server
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: server
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      # Render asks for this one. It holds the database password, so it is
+      # never written in this file.
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: thannu
+      - key: FIREBASE_PROJECT_ID
+        value: thannu-dafb6
+      - key: NODE_VERSION
+        value: 24.4.1

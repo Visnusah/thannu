@@ -15,6 +15,7 @@ import { Platform } from 'react-native'
 
 import '@/global.css'
 
+import { UndoToast } from '@/components'
 import { ErrorBoundary } from '@/components/error'
 import { ShareReceiver } from '@/components/ShareReceiver'
 import { useAuth, useCloudSync, useIsDark, useNewSavesReminder, useSharePopup } from '@/hooks'
@@ -28,11 +29,17 @@ if (Platform.OS !== 'web') {
 // Keep Home underneath when a link or notification opens another screen first.
 export const unstable_settings = { anchor: 'index' }
 
-/** Background work for a signed-in user. Renders nothing. */
+/** Background work for a signed-in user, and messages shown above every screen. */
 function AppServices({ userId, ready }: { userId: string | null; ready: boolean }) {
   useNewSavesReminder(ready && userId !== null)
   useSharePopup(userId, ready)
-  return userId && ready ? <ShareReceiver /> : null
+  if (!userId || !ready) return null
+  return (
+    <>
+      <ShareReceiver />
+      <UndoToast />
+    </>
+  )
 }
 
 export default function RootLayout() {

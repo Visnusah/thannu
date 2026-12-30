@@ -27,6 +27,7 @@ import {
 } from '@/lib'
 import {
   getFirebaseErrorMessage,
+  sendPasswordReset,
   signIn,
   signUp,
 } from '@/services/firebase'
@@ -115,6 +116,20 @@ const createStyles = (colors: Colors, isSmall: boolean) =>
       borderWidth: strokeWidth.chip,
       borderColor: colors.danger,
     },
+    forgot: {
+      minHeight: minTouchTarget,
+      marginTop: -spacing.md,
+      alignSelf: 'flex-end',
+      justifyContent: 'center',
+    },
+    sent: {
+      color: thannuColors.ink,
+      backgroundColor: thannuColors.mintSoft,
+      borderRadius: thannuRadius.sm,
+      padding: spacing.sm,
+      borderWidth: strokeWidth.chip,
+      borderColor: thannuColors.ink,
+    },
     switchPrompt: { textAlign: 'center', color: colors.secondary },
     switchLink: {
       minHeight: minTouchTarget,
@@ -149,6 +164,7 @@ export function AuthScreen({ mode }: AuthScreenProps) {
   const [passwordError, setPasswordError] = useState<string>()
   const [confirmPasswordError, setConfirmPasswordError] = useState<string>()
   const [formError, setFormError] = useState<string>()
+  const [resetSentTo, setResetSentTo] = useState<string>()
   const [loading, setLoading] = useState(false)
 
   const submit = async () => {
@@ -169,6 +185,7 @@ export function AuthScreen({ mode }: AuthScreenProps) {
     setPasswordError(nextPasswordError)
     setConfirmPasswordError(nextConfirmError)
     setFormError(undefined)
+    setResetSentTo(undefined)
 
     if (nextEmailError || nextPasswordError || nextConfirmError) return
 
@@ -185,6 +202,26 @@ export function AuthScreen({ mode }: AuthScreenProps) {
         await signIn(normalizedEmail, password)
       }
       // RootLayout observes the Firebase session and redirects to the app.
+    } catch (error) {
+      setFormError(getFirebaseErrorMessage(error))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const resetPassword = async () => {
+    const address = email.trim()
+    setPasswordError(undefined)
+    setFormError(undefined)
+    setResetSentTo(undefined)
+    if (!emailPattern.test(address)) {
+      setEmailError('Enter your email here first, then tap Forgot password again.')
+      return
+    }
+    setLoading(true)
+    try {
+      await sendPasswordReset(address)
+      setResetSentTo(address)
     } catch (error) {
       setFormError(getFirebaseErrorMessage(error))
     } finally {
@@ -256,6 +293,16 @@ export function AuthScreen({ mode }: AuthScreenProps) {
               onSubmitEditing={isSignUp ? undefined : submit}
               returnKeyType={isSignUp ? 'next' : 'go'}
             />
+            {!isSignUp && (
+              <Pressable
+                accessibilityRole="button"
+                disabled={loading}
+                onPress={resetPassword}
+                style={styles.forgot}
+              >
+                <Text variant="bodySmall" style={styles.switchLinkText}>Forgot password?</Text>
+              </Pressable>
+            )}
             {isSignUp && (
               <Input
                 label="Confirm password"
@@ -283,6 +330,12 @@ export function AuthScreen({ mode }: AuthScreenProps) {
             {formError && (
               <Text variant="bodySmall" style={styles.error} accessibilityRole="alert">
                 {formError}
+              </Text>
+            )}
+
+            {resetSentTo && (
+              <Text variant="bodySmall" style={styles.sent} accessibilityRole="alert">
+                If {resetSentTo} has an account, a link to choose a new password is on its way. Check your spam folder too.
               </Text>
             )}
 

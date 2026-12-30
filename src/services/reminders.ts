@@ -1,16 +1,33 @@
+import { isRunningInExpoGo } from 'expo'
 import { Platform } from 'react-native'
 
 const REMINDER_ID = 'thannu-new-saves'
 const CHANNEL_ID = 'reminders'
 
-// Loaded on demand: Expo Go on Android logs errors when this module is imported
-// at startup, and the web has no local notifications.
-const load = () => import('expo-notifications')
+/** The web has no local notifications, and Expo Go on Android dropped the module. */
+const supported = Platform.OS !== 'web' && !(Platform.OS === 'android' && isRunningInExpoGo())
+
+/**
+ * Loaded on demand. In Expo Go the module prints two general notices about push
+ * messages, which Thannu does not use, so those are left out of the log.
+ */
+async function load() {
+  if (!isRunningInExpoGo()) return import('expo-notifications')
+  const warn = console.warn
+  console.warn = (...args: unknown[]) => {
+    if (!String(args[0]).includes('expo-notifications')) warn(...args)
+  }
+  try {
+    return await import('expo-notifications')
+  } finally {
+    console.warn = warn
+  }
+}
 
 export type ReminderPermission = 'granted' | 'denied' | 'unavailable'
 
 export async function requestReminderPermission(): Promise<ReminderPermission> {
-  if (Platform.OS === 'web') return 'unavailable'
+  if (!supported) return 'unavailable'
   try {
     const Notifications = await load()
     const current = await Notifications.getPermissionsAsync()
@@ -37,7 +54,7 @@ export async function updateNewSavesReminder({
   /** HH:mm */
   time: string
 }): Promise<void> {
-  if (Platform.OS === 'web') return
+  if (!supported) return
   const Notifications = await load()
 
   if (!enabled || count === 0) {
@@ -71,7 +88,7 @@ export async function updateNewSavesReminder({
 
 /** Calls back when a reminder is tapped, including the tap that opened the app. */
 export async function onReminderTapped(callback: () => void): Promise<() => void> {
-  if (Platform.OS === 'web') return () => undefined
+  if (!supported) return () => undefined
   const Notifications = await load()
   const isReminder = (data: Record<string, unknown> | undefined) => data?.screen === 'review'
 

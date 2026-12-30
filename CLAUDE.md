@@ -70,6 +70,8 @@ thannu/
 ### Things that are easy to break
 - **Share popup:** needs a development or production build. Expo Go cannot appear in the share menu. After changing it run `npx expo prebuild --clean` or a new EAS build. It and `src/services/sharedInbox.ts` share a JSON format; change both together.
 - **Unsynced data:** `synced: false` marks local changes the cloud has not seen. Always edit through the store actions so it is set.
+- **Deleting a link:** no question first. `startDelete` hides it and offers Undo for 8 seconds; only then is the cloud copy deleted. `syncLibrary` skips that id until then.
+- **Sync status:** requests that change the library go through `reported()` or `syncNow`, so failures reach `syncStore` and the user sees them.
 - **Local-only link fields:** `customImage`, `siteName` and `faviconUrl` are not sent to the server.
 - **Cloud access:** the server takes the user only from the verified Firebase token (`req.userId`). Every query in `server/src/library.js` must filter on it; nothing else separates users.
 - **Changing databases:** `libraryId` is made per user and database. When it changes the app marks everything unsynced and uploads it. Without that check an empty database looks like a library where everything was deleted, and the sync deletes the local copy.

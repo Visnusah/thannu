@@ -13,7 +13,17 @@ import {
 import { clearPendingShares } from '@/services/sharedInbox'
 import { toRemoteCollection, toRemoteLink } from '@/services/syncMappers'
 import { useCollectionsStore, type Collection } from '@/stores/collectionsStore'
+import { finishDelete, startDelete } from '@/stores/deletedLinkStore'
 import { useLinksStore, type LinkRecord, UNSORTED_COLLECTION_ID } from '@/stores/linksStore'
+import { reportSyncError } from '@/stores/syncStore'
+
+/** Shows a failed upload in the sync status, then lets the caller handle it. */
+function reported<T>(request: Promise<T>): Promise<T> {
+  return request.catch((error) => {
+    reportSyncError(error)
+    throw error
+  })
+}
 
 /**
  * Actions that change the library. Each updates the local stores right away,
@@ -37,7 +47,7 @@ export function useLibraryActions() {
         if (!parent || parent.isSystem || parent.synced !== false || batch.includes(parent)) break
         batch.push(parent)
       }
-      await saveCollections(userId, batch.map(toRemoteCollection))
+      await reported(saveCollections(userId, batch.map(toRemoteCollection)))
       // Only the exact version that was sent counts as synced; a newer edit made
       // while the request was running still has to go up.
       useCollectionsStore.setState((state) => ({
@@ -56,7 +66,7 @@ export function useLibraryActions() {
       // device could briefly see the link as unsorted.
       const collection = useCollectionsStore.getState().collections.find((c) => c.id === link.collectionId)
       if (collection && !collection.isSystem && collection.synced === false) await pushCollection(collection)
-      await saveLinks(userId, [toRemoteLink(link)])
+      await reported(saveLinks(userId, [toRemoteLink(link)]))
       useLinksStore.setState((state) => ({
         links: state.links.map((item) => (item === link ? { ...item, synced: true } : item)),
       }))
@@ -88,7 +98,7 @@ export function useLibraryActions() {
         ),
       }))
       if (!isCloudConfigured || !userId) return
-      await deleteRemoteCollection(userId, id)
+      await reported(deleteRemoteCollection(userId, id))
       useCollectionsStore.setState((state) => ({
         pendingDeletes: state.pendingDeletes.filter((item) => item !== id),
       }))
@@ -96,14 +106,22 @@ export function useLibraryActions() {
     [userId]
   )
 
+  /** Hides the link and offers Undo. The rest follows when that time is up. */
   const deleteLink = useCallback(
-    async (id: string): Promise<void> => {
-      useLinksStore.getState().removeLink(id)
-      if (!isCloudConfigured || !userId) return
-      await deleteRemoteLink(userId, id)
-      useLinksStore.setState((state) => ({
-        pendingDeletes: state.pendingDeletes.filter((item) => item !== id),
-      }))
+    (id: string): void => {
+      const link = useLinksStore.getState().links.find((item) => item.id === id)
+      if (!link) return
+      startDelete(link, () => {
+        deleteCustomImage(link.customImage)
+        if (!isCloudConfigured || !userId) return
+        reported(deleteRemoteLink(userId, id))
+          .then(() =>
+            useLinksStore.setState((state) => ({
+              pendingDeletes: state.pendingDeletes.filter((item) => item !== id),
+            }))
+          )
+          .catch((error) => console.warn('[useLibraryActions] Delete failed:', error))
+      })
     },
     [userId]
   )
@@ -174,6 +192,7 @@ export function useLibraryActions() {
   )
 
   const deleteAllData = useCallback(async (): Promise<void> => {
+    finishDelete()
     // Cloud first: if it fails nothing is removed, otherwise the next pull
     // would quietly bring everything back.
     if (isCloudConfigured && userId) await deleteLibrary(userId)

@@ -19,7 +19,9 @@ import {
 } from '@/services/syncMappers'
 import { UNSORTED_COLLECTION, useCollectionsStore, type Collection } from '@/stores/collectionsStore'
 import { useLinksStore, type LinkRecord } from '@/stores/linksStore'
+import { finishDelete, useDeletedLinkStore } from '@/stores/deletedLinkStore'
 import { useSettingsStore } from '@/stores/settingsStore'
+import { reportSyncError, useSyncStore } from '@/stores/syncStore'
 
 /** How often to look for changes from other devices while the app is open. */
 const REFRESH_MS = 60_000
@@ -45,6 +47,8 @@ type StashedLibrary = {
   links: LinkRecord[]
   collections: Collection[]
   cloudLibraryId?: string | null
+  pendingLinkDeletes?: string[]
+  pendingCollectionDeletes?: string[]
 }
 
 /**
@@ -53,18 +57,22 @@ type StashedLibrary = {
  */
 async function switchLibraryOwner(userId: string): Promise<void> {
   const { libraryOwnerId, cloudLibraryId } = useSettingsStore.getState()
+  useSyncStore.setState({ error: null, lastSyncedAt: null })
   if (libraryOwnerId === userId) return
   if (libraryOwnerId) {
+    finishDelete()
     await storage.set<StashedLibrary>(`thannu-library-${libraryOwnerId}`, {
       links: useLinksStore.getState().links,
       collections: useCollectionsStore.getState().collections,
       cloudLibraryId,
+      pendingLinkDeletes: useLinksStore.getState().pendingDeletes,
+      pendingCollectionDeletes: useCollectionsStore.getState().pendingDeletes,
     })
     const stashed = await storage.get<StashedLibrary>(`thannu-library-${userId}`)
-    useLinksStore.setState({ links: stashed?.links ?? [], pendingDeletes: [] })
+    useLinksStore.setState({ links: stashed?.links ?? [], pendingDeletes: stashed?.pendingLinkDeletes ?? [] })
     useCollectionsStore.setState({
       collections: stashed?.collections ?? [UNSORTED_COLLECTION],
-      pendingDeletes: [],
+      pendingDeletes: stashed?.pendingCollectionDeletes ?? [],
     })
     useSettingsStore.setState({ cloudLibraryId: stashed?.cloudLibraryId ?? null })
   }
@@ -84,7 +92,9 @@ function markAllUnsynced(): void {
 }
 
 async function syncLibrary(userId: string): Promise<void> {
-  const sentLinkDeletes = useLinksStore.getState().pendingDeletes
+  // A link that can still be undone stays in the cloud until then.
+  const undoableId = useDeletedLinkStore.getState().link?.id
+  const sentLinkDeletes = useLinksStore.getState().pendingDeletes.filter((id) => id !== undoableId)
   const sentCollectionDeletes = useCollectionsStore.getState().pendingDeletes
   for (const id of sentLinkDeletes) await deleteLink(userId, id)
   for (const id of sentCollectionDeletes) await deleteCollection(userId, id)
@@ -153,7 +163,19 @@ export function syncNow(userId: string): Promise<void> {
   if (!isCloudConfigured) return Promise.resolve()
   const current = running.get(userId)
   if (current) return current
-  const next = syncLibrary(userId).finally(() => running.delete(userId))
+  useSyncStore.setState({ syncing: true })
+  const next = syncLibrary(userId)
+    .then(
+      () => useSyncStore.setState({ error: null, lastSyncedAt: Date.now() }),
+      (error) => {
+        reportSyncError(error)
+        throw error
+      }
+    )
+    .finally(() => {
+      running.delete(userId)
+      useSyncStore.setState({ syncing: running.size > 0 })
+    })
   running.set(userId, next)
   return next
 }

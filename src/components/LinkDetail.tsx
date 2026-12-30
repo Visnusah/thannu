@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Sticker, Text } from '@/components/ui'
 import { useColors, useIsDark, useLibraryActions } from '@/hooks'
-import { confirm, notify, soraFont, spacing, strokeWidth, thannuColors, thannuRadius } from '@/lib'
+import { notify, soraFont, spacing, strokeWidth, thannuColors, thannuRadius } from '@/lib'
 import { deleteCustomImage, storeCustomImage } from '@/lib/files'
 import { openLink } from '@/lib/openLink'
 import { getSource } from '@/lib/source'
@@ -82,17 +82,10 @@ export function LinkDetail({ link, onDeleted }: { link: LinkRecord; onDeleted: (
     }
   }
 
-  const remove = async () => {
-    const confirmed = await confirm({
-      title: 'Delete this save?',
-      message: 'This cannot be undone.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    })
-    if (!confirmed) return
-    deleteCustomImage(link.customImage)
+  // No question first: the message that appears offers Undo.
+  const remove = () => {
     onDeleted()
-    deleteLink(link.id).catch((error) => console.warn('[LinkDetail] Delete failed:', error))
+    deleteLink(link.id)
   }
 
   const chooseImage = async () => {
@@ -143,7 +136,7 @@ export function LinkDetail({ link, onDeleted }: { link: LinkRecord; onDeleted: (
     { icon: 'share-outline' as const, label: 'Share', onPress: share },
     { icon: 'folder-outline' as const, label: 'Move', onPress: () => setSheet('move') },
     { icon: 'refresh-outline' as const, label: refreshing ? 'Wait…' : 'Refresh', onPress: () => void refresh() },
-    { icon: 'trash-outline' as const, label: 'Delete', onPress: () => void remove(), danger: true },
+    { icon: 'trash-outline' as const, label: 'Delete', onPress: remove, danger: true },
   ]
 
   return (

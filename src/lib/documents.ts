@@ -13,6 +13,8 @@ export const documents = {
       { heading: 'Move between links', body: 'Open any link, then swipe left or right to see the others in the same collection.' },
       { heading: 'Pin a link', body: 'Open the link and tap the pin. Pinned links stay at the top of their collection.' },
       { heading: 'Change the image', body: 'Open the link and tap Change image. Pick a photo, or go back to the original image from the site.' },
+      { heading: 'Delete a link', body: 'Open the link and tap Delete. If it was a mistake, tap Undo in the message that appears. It stays for 8 seconds.' },
+      { heading: 'Check that your links are backed up', body: 'Cloud Sync in Settings shows whether everything is backed up. If something could not be uploaded, tap it to try again. Your links stay on this device meanwhile.' },
       { heading: 'Edit, share or delete a collection', body: 'Press and hold a collection on Home. Links from a deleted collection move to Unsorted.' },
       { heading: 'Back up your library', body: 'In Settings, Export Backup makes a ZIP, JSON or CSV file. Restore from Backup reads the ZIP or JSON again. Import Bookmarks reads files from browsers and other apps.' },
     ],

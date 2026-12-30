@@ -1,7 +1,7 @@
 import Constants from 'expo-constants'
 import { Platform } from 'react-native'
 
-import { getIdToken, isFirebaseConfigured } from '@/services/firebase'
+import { getFirebaseErrorMessage, getIdToken, isFirebaseConfigured } from '@/services/firebase'
 import type { CollectionPriority } from '@/stores/collectionsStore'
 
 // Client for the server in /server, which keeps the library in MongoDB Atlas.
@@ -41,8 +41,11 @@ export type RemoteLibrary = {
 }
 
 const LOCAL_SERVER_PORT = 4000
-// A free server that has gone to sleep needs up to a minute to answer.
-const TIMEOUT_MS = 70_000
+// A free server that has gone to sleep needs about a minute to answer.
+const TIMEOUT_MS = 100_000
+// What the host answers while the server is still starting.
+const STARTING_STATUS = [502, 503, 504]
+const RETRY_DELAYS_MS = [3_000, 10_000, 20_000]
 
 function findApiUrl(): string | null {
   const url = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '')
@@ -63,25 +66,44 @@ const apiUrl = typeof window === 'undefined' ? null : findApiUrl()
 /** False when there is no server to sync with. The app then works on this device only. */
 export const isCloudConfigured = isFirebaseConfigured && apiUrl !== null
 
-async function request(userId: string, method: 'GET' | 'PUT' | 'DELETE', path: string, body?: object) {
-  const token = await getIdToken(userId)
+async function send(userId: string, method: 'GET' | 'PUT' | 'DELETE', path: string, body?: object) {
+  // These messages are shown to the user next to the sync status.
+  const token = await getIdToken(userId).catch((error) => {
+    throw new Error(getFirebaseErrorMessage(error))
+  })
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
   try {
-    const response = await fetch(`${apiUrl}/library${path}`, {
+    return await fetch(`${apiUrl}/library${path}`, {
       method,
       headers: { Authorization: `Bearer ${token}`, ...(body && { 'Content-Type': 'application/json' }) },
       body: body && JSON.stringify(body),
       signal: controller.signal,
     })
-    if (!response.ok) {
-      const reason = await response.json().then((json) => json.error, () => null)
-      throw new Error(reason ?? `The server answered with status ${response.status}.`)
-    }
-    return response.status === 204 ? null : await response.json()
+  } catch {
+    throw new Error(
+      __DEV__
+        ? `No Thannu server at ${apiUrl}. Start it on your computer with "npm run server".`
+        : 'The Thannu server could not be reached. Check your connection.'
+    )
   } finally {
     clearTimeout(timer)
   }
+}
+
+async function request(...args: Parameters<typeof send>) {
+  let response = await send(...args)
+  // Every request can safely be sent twice: it sets or deletes, never adds up.
+  for (const delay of RETRY_DELAYS_MS) {
+    if (!STARTING_STATUS.includes(response.status)) break
+    await new Promise((resolve) => setTimeout(resolve, delay))
+    response = await send(...args)
+  }
+  if (!response.ok) {
+    const reason = await response.json().then((json) => json.error, () => null)
+    throw new Error(reason ?? `The server answered with status ${response.status}.`)
+  }
+  return response.status === 204 ? null : await response.json()
 }
 
 export function fetchLibrary(userId: string): Promise<RemoteLibrary> {

@@ -7,10 +7,14 @@ import type { ConfigContext, ExpoConfig } from 'expo/config'
  * is not loaded.
  *
  * Values come from EXPO_PUBLIC_FIREBASE_* env vars (set in .env.local for
- * local dev, and in `eas.json` -> build.preview.env for EAS builds).
+ * local dev, and sent to EAS with `npm run env:push` for builds).
  */
 export default function appConfig({ config }: ConfigContext): ExpoConfig {
   const base = { ...config } as ExpoConfig
+  // Better a build that stops here than an app nobody can sign in to.
+  if (process.env.EAS_BUILD === 'true' && !process.env.EXPO_PUBLIC_FIREBASE_API_KEY) {
+    throw new Error('The Firebase settings are missing from this build. Run "npm run env:push" first (SETUP.md, step 4).')
+  }
   return {
     ...base,
     extra: {

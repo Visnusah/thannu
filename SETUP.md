@@ -146,61 +146,67 @@ every change. Restart the server after changing `server/.env`.
 
 ## Step 4: Put the server online
 
-Needed when the app has to work without your computer, for example in an EAS
-build. Any host that runs Node works. With [Render](https://render.com):
+Needed when the app has to work without your computer, for example in an APK.
+`render.yaml` holds the settings for [Render](https://render.com), which is free:
 
-1. Click **New > Web Service** and choose this GitHub repository.
-2. Fill in:
+1. Open [this link](https://render.com/deploy?repo=https://github.com/Visnusah/thannu)
+   and sign in, for example with GitHub.
+2. Paste your connection string from `server/.env` at `MONGODB_URI`, then deploy.
+3. Open the new service, click **Connect** and then **Outbound**. In Atlas, under
+   **Network Access**, add each address range from that list. Allowing
+   `0.0.0.0/0` also works, but then only the database password protects your data.
+4. Open `https://your-server.onrender.com/health`. It should show `{"ok":true}`.
 
-   | Field | Value |
-   |---|---|
-   | Root Directory | `server` |
-   | Build Command | `npm install` |
-   | Start Command | `npm start` |
-   | Instance Type | Free |
+If you use another Firebase project, change `FIREBASE_PROJECT_ID` in `render.yaml`
+first. Any other host that runs Node works too: the folder is `server`, the start
+command is `npm start`, and it needs the values from `server/.env` except `PORT`.
 
-3. Add the environment variables `MONGODB_URI`, `MONGODB_DB` and
-   `FIREBASE_PROJECT_ID`, with the same values as in `server/.env`. Leave out
-   `PORT`; Render sets it.
-4. In Atlas, under **Network Access**, allow Render to connect. Its addresses are
-   listed in the service's **Connect** menu under **Outbound**. Allowing `0.0.0.0/0`
-   also works, but then only the database password protects your data.
-5. Deploy, then open `https://your-server.onrender.com/health`. It should show
-   `{"ok":true}`.
-
-Free Render servers sleep when nobody uses them, so the first sync after a break
-can take about a minute.
+Free Render servers sleep after 15 minutes without use, so the first sync after a
+break can take about a minute. The app waits for it, and links are saved on the
+phone right away.
 
 ### Tell the app
 
-For a build made with EAS, add the server address and the six Firebase values as
-environment variables on [expo.dev](https://expo.dev) (your project >
-**Environment variables**), for the environment you build with:
+Put the address in `.env.local`:
 
 ```
 EXPO_PUBLIC_API_URL=https://your-server.onrender.com
 ```
 
-A released app only accepts an address that starts with `https://`. To use the
-online server while developing too, put the same line in `.env.local`.
+Builds are made on Expo's computers, which do not have your `.env.local`. Send
+them the settings once, and again after every change:
+
+```bash
+npm run env:push
+```
+
+Then make a new build. An app that is already installed keeps its old settings:
+
+```bash
+eas build --profile preview --platform android
+```
+
+An installed app only accepts an address that starts with `https://`. To go back to
+the server on your computer while developing, empty the line in `.env.local`.
 
 ---
 
 ## If something goes wrong
 
-Sync problems show up in the Expo terminal as `[useCloudSync] Sync failed: ...`.
+Sync problems show up in the app under **Settings > Cloud Sync**, and in the Expo
+terminal as `[useCloudSync] Sync failed: ...`.
 Links stay on the phone meanwhile and upload once it works.
 
 | What you see | What to do |
 |---|---|
-| "Authentication is unavailable until this Expo build has Firebase configuration" | One of the six Firebase values is empty, or Expo was not restarted |
+| "Authentication is unavailable until this Expo build has Firebase configuration" | In Expo Go: one of the six Firebase values is empty, or Expo was not restarted. In an installed app: run `npm run env:push` and make a new build |
 | "Email sign-in is turned off" | Turn on Email/Password (step 1) |
 | "The Firebase API key is not right" | Copy `apiKey` again, without quotes |
 | Server: `MONGODB_URI is missing` | `server/.env` does not exist or the line is empty |
 | Server: `bad auth` or `Authentication failed` | Wrong database password. Set a new one under Database Access |
 | Server: `ENOTFOUND` or `querySrv` | The cluster address in the connection string is wrong or incomplete |
-| Server: timed out or `Could not connect to any servers` | Your IP address is not allowed. See Network Access (step 2) |
-| Sync failed: `Network request failed` | The server is not running, the phone is on another Wi-Fi, or a firewall blocks port 4000 |
+| Server: `Atlas does not allow this computer` | Add your IP address under Network Access (step 2). The server connects by itself after that |
+| Sync failed: "No Thannu server at ..." or "could not be reached" | The server is not running, the phone is on another Wi-Fi, or a firewall blocks port 4000 |
 | Sync failed: "belongs to another Firebase project" | `FIREBASE_PROJECT_ID` in `server/.env` is not the app's project ID |
 
 ---

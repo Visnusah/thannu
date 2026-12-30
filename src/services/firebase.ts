@@ -7,6 +7,7 @@ import {
   getAuth,
   initializeAuth,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
   type Auth,
@@ -83,6 +84,18 @@ export async function signIn(email: string, password: string): Promise<User> {
 
 export async function signUp(email: string, password: string): Promise<User> {
   return (await createUserWithEmailAndPassword(requireAuth(), email.trim(), password)).user
+}
+
+/**
+ * Emails a link to choose a new password. Succeeds for an unknown address too,
+ * so nobody can use this to find out who has an account.
+ */
+export async function sendPasswordReset(email: string): Promise<void> {
+  try {
+    await sendPasswordResetEmail(requireAuth(), email.trim())
+  } catch (error) {
+    if ((error as { code?: string }).code !== 'auth/user-not-found') throw error
+  }
 }
 
 export async function signOut(): Promise<void> {
